@@ -1,5 +1,21 @@
 # PharmaLeads — coleta de estabelecimentos
 
+## Agenda isolada
+
+`Dockerfile.agenda` executa `pharmaleads.cron_dispatch`. O cron existente usa
+`0 10,16,22 * * *` (07h, 13h e 19h em UTC-3) e somente dispara One-Off Jobs
+de 2 GB no serviço PharmaLeads fixado no código. O serviço web permanece Starter.
+Configure `CRON_DISPATCH_ENABLED=true` no cron após homologação. Para testar
+somente Votorantim/SP, use temporariamente `CRON_DISPATCH_TEST=true`.
+O cron necessita de `RENDER_API_KEY`; a senha `CRON_DATABASE_PASSWORD` fica no
+serviço base e é herdada pelo job, nunca colocada no comando ou nos logs.
+
+Cada sessão visita até nove cidades do seu grupo de UFs, em ordem alfabética por
+UF, com limite total de 15 minutos e de dois minutos por cidade. O checkpoint no
+banco dedicado permite continuar pelas cidades pendentes na próxima sessão.
+Uma trava de sessão impede coletores simultâneos; `pharmaleads_ops.control.enabled`
+permite interromper a coleta. Não executar o Gosom no Shell do web service de 512 MB.
+
 Aplicação local para buscar estabelecimentos farmacêuticos no Google Maps por meio do
 [gosom/google-maps-scraper](https://github.com/gosom/google-maps-scraper), guardar os
 resultados em SQLite e consultar, filtrar e exportar leads numa interface React.

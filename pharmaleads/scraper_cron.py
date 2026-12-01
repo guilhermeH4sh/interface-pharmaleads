@@ -164,6 +164,7 @@ def run(store, *, city=None, group=None) -> dict:
                 totals['processed' if success else 'failed'] += 1
                 log('city_finished', city=name, success=success, inserted=inserted, updated=updated)
     except StopRun as exc:
+        totals['stopped'] = str(exc)
         log('stopped', reason=str(exc))
     finally:
         for sig, handler in previous.items():
@@ -183,7 +184,7 @@ def main() -> int:
     try:
         store = ScraperStore(os.environ.get('CRON_DATABASE_PASSWORD', ''))
         result = run(store, city=args.city)
-        return int(result['failed'] > 0)
+        return int(result['failed'] > 0 or bool(result.get('stopped')))
     except Exception as exc:
         # Drivers podem incluir DSN/host nas exceções. Não registrar sua mensagem.
         log('failed', error_type=type(exc).__name__)
