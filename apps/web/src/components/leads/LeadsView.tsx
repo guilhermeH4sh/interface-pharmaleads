@@ -68,7 +68,7 @@ const EXPORT_PERIOD_OPTIONS: SelectOption[] = [
 ];
 
 export function LeadsView({
-  searchQuery,
+  searchQuery: initialSearchQuery,
   dataSourceMode = "mock",
   realLeads = [],
   allLeadsSummary,
@@ -94,6 +94,7 @@ export function LeadsView({
     const urlParams = new URLSearchParams(window.location.search);
     return urlParams.get(param) || fallback;
   };
+  const [searchQuery, setSearchQuery] = useState(() => getUrlParam("q", initialSearchQuery));
 
   const [currentPage, setCurrentPage] = useState<number>(
     dataSourceMode === "supabase" ? 1 : parseInt(getUrlParam("page", "1"), 10) || 1
@@ -343,6 +344,7 @@ export function LeadsView({
   };
 
   const handleApplySideFilters = (filters: SideFilters) => {
+    setSearchQuery(filters.query ?? "");
     setSearched(true);
     setCursors([undefined]);
     setSelectedUF(filters.uf);
@@ -355,6 +357,7 @@ export function LeadsView({
   };
 
   const handleResetFilters = () => {
+    setSearchQuery("");
     setCursors([undefined]);
     setSelectedUF("");
     setSelectedOrigem("Todas as origens");
@@ -607,7 +610,8 @@ export function LeadsView({
       <div className={cn(ui.cardInteractive, "w-full flex flex-col")}>
         <fieldset disabled={Boolean(operation)} className="min-w-0 p-4 md:p-6 border-b border-border">
           <FiltersSidebar
-            key={`${selectedUF}|${selectedOrigem}|${selectedSegmentos.join(",")}|${selectedEmailAvailability}|${selectedWhatsappConfirmed}`}
+            key={`${searchQuery}|${selectedUF}|${selectedOrigem}|${selectedSegmentos.join(",")}|${selectedEmailAvailability}|${selectedWhatsappConfirmed}`}
+            selectedQuery={searchQuery}
             selectedUF={selectedUF}
             selectedStatus="Todos os status"
             selectedOrigem={selectedOrigem}

@@ -5,6 +5,23 @@ import type { Lead } from "./crm";
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
+test("nome pesquisado chega ao Supabase junto com UF, e-mail e cursor", async () => {
+  const fetcher = vi.fn(async (url: string) => {
+    const params = new URL(url).searchParams;
+    expect(params.get("uf_prospeccao")).toBe("eq.PR");
+    expect(params.get("emails")).toBe("like.*@*.*");
+    expect(params.get("chave")).toBe("gt.anterior");
+    expect(params.get("and")).toContain('nome.ilike."%Drogamais%"');
+    return new Response(JSON.stringify([]));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const session = { access_token: "test", refresh_token: "test", expires_at: Date.now() + 3600000 };
+  await readRemoteLeads(session, { uf: "PR", origem: "", segmentos: [],
+    emailAvailability: "com", query: "Drogamais", includeCrm: true },
+    { limit: 10, cursor: "anterior" });
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
 test("localidade usa o endereço real e não inventa bairro ou UF ausente", () => {
   const rows = [
     { chave: "1", nome: "Farmácia A", local_busca: "São Paulo, SP", endereco: "Rua Um - Centro, Sorocaba - SP", emails: "contato@farmacia.com.br" },

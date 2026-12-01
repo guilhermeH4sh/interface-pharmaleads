@@ -17,6 +17,20 @@ const leads: LeadItem[] = [
 
 afterEach(() => window.history.replaceState({}, "", "/"));
 
+test("pesquisa por nome ao aplicar ou pressionar Enter e limpa a busca", async () => {
+  render(<LeadsView searchQuery="" dataSourceMode="local" realLeads={leads}
+    onBatchAddToCrm={async () => []} />);
+  const input = screen.getByRole("searchbox", { name: "Nome da farmácia" });
+  await userEvent.type(input, "Manipulação{Enter}");
+  expect(within(await screen.findByRole("table")).getByText("Farmácia Manipulação")).toBeInTheDocument();
+  expect(within(screen.getByRole("table")).queryByText("Farmácia Varejo")).not.toBeInTheDocument();
+  expect(new URLSearchParams(window.location.search).get("q")).toBe("Manipulação");
+  await userEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+  expect(screen.getByRole("searchbox", { name: "Nome da farmácia" })).toHaveValue("");
+  await userEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+  expect(within(await screen.findByRole("table")).getByText("Farmácia Varejo")).toBeInTheDocument();
+});
+
 test("filtra tipos de leads em conjunto com e-mail e guarda a seleção na URL", async () => {
   render(<LeadsView searchQuery="" dataSourceMode="supabase" realLeads={leads}
     isSupabaseAuthenticated onBatchAddToCrm={async () => []} />);

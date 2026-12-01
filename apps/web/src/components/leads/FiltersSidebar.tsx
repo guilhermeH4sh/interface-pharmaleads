@@ -9,6 +9,7 @@ import { ESTABLISHMENTS } from "../../lib/prospect-options";
 import { Select } from "../ui/select";
 
 export interface SideFilters {
+  query?: string;
   uf: string;
   statusSelect: string;
   origem: string;
@@ -18,6 +19,7 @@ export interface SideFilters {
 }
 
 interface FiltersSidebarProps {
+  selectedQuery?: string;
   selectedUF: string;
   selectedStatus: string;
   selectedOrigem: string;
@@ -41,6 +43,7 @@ const EMAIL_OPTIONS = [
 ];
 
 export function FiltersSidebar({
+  selectedQuery,
   selectedUF,
   selectedStatus,
   selectedOrigem,
@@ -55,6 +58,7 @@ export function FiltersSidebar({
   showStatusFilter = true,
 }: FiltersSidebarProps) {
   const id = useId();
+  const [query, setQuery] = useState(selectedQuery ?? "");
   const [uf, setUf] = useState(selectedUF);
   const [status, setStatus] = useState(selectedStatus || STATUS_ALL);
   const [origem, setOrigem] = useState(selectedOrigem || ORIGEM_ALL);
@@ -75,9 +79,10 @@ export function FiltersSidebar({
     [availableOrigins]
   );
 
-  const hasFilters = Boolean(uf || segmentos.length) || (showStatusFilter && status !== STATUS_ALL) || origem !== ORIGEM_ALL || emailAvailability !== "todos" || whatsappConfirmed;
+  const hasFilters = Boolean(query.trim() || uf || segmentos.length) || (showStatusFilter && status !== STATUS_ALL) || origem !== ORIGEM_ALL || emailAvailability !== "todos" || whatsappConfirmed;
 
   const reset = () => {
+    setQuery("");
     setUf("");
     setStatus(STATUS_ALL);
     setOrigem(ORIGEM_ALL);
@@ -104,9 +109,15 @@ export function FiltersSidebar({
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-end"
         onSubmit={(event) => {
           event.preventDefault();
-          onApplyFilters({ uf, statusSelect: showStatusFilter ? status : STATUS_ALL, origem, segmentos, emailAvailability, whatsappConfirmed });
+          onApplyFilters({ query: query.trim(), uf, statusSelect: showStatusFilter ? status : STATUS_ALL, origem, segmentos, emailAvailability, whatsappConfirmed });
         }}
       >
+        {selectedQuery !== undefined && <label className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-4 text-sm text-muted-foreground" htmlFor={`${id}-query`}>
+          Nome da farmácia
+          <input id={`${id}-query`} type="search" value={query}
+            onChange={event => setQuery(event.target.value)} placeholder="Digite o nome da farmácia"
+            className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-brand/30" />
+        </label>}
         <Select
           id={`${id}-uf`}
           label="UF"
