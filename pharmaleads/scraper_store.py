@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from urllib.parse import urlsplit, unquote, quote
 
 from .config import ErroPharmaLeads
@@ -13,6 +14,8 @@ PROJECT = PROJECT_ID
 HOST = f'db.{PROJECT}.supabase.co'
 ROLE = 'pharmaleads_collector'
 LOCK_ID = 764210033
+# CA pública do Supabase usada pelo Session pooler (SSL Configuration no dashboard).
+POOLER_CA = Path(__file__).resolve().parent / 'certs' / 'prod-ca-2021.crt'
 
 
 def connection_parameters(url: str) -> dict:
@@ -29,7 +32,8 @@ def connection_parameters(url: str) -> dict:
     if not valid:
         raise ErroPharmaLeads('Use a conexão direta ou o Session pooler do PharmaLeads com a role exclusiva; outros projetos e Transaction pooler são recusados.')
     return dict(host=p.hostname, port=5432, dbname='postgres', user=unquote(p.username),
-                password=unquote(p.password), sslmode='verify-full', sslrootcert='system',
+                password=unquote(p.password), sslmode='verify-full',
+                sslrootcert=str(POOLER_CA) if session_pooler else 'system',
                 connect_timeout=10, application_name='pharmaleads-isolated-cron',
                 options='-c statement_timeout=8000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=15000 -c transaction_timeout=15000')
 

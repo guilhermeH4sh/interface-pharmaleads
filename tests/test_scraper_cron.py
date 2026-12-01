@@ -34,6 +34,8 @@ class TestIsolation(unittest.TestCase):
         self.assertEqual(pooler['user'], f'{ROLE}.{PROJECT}')
         self.assertEqual(pooler['host'], 'aws-0-us-east-2.pooler.supabase.com')
         self.assertEqual(pooler['sslmode'], 'verify-full')
+        self.assertTrue(Path(pooler['sslrootcert']).is_file())
+        self.assertIn('BEGIN CERTIFICATE', Path(pooler['sslrootcert']).read_text())
         self.assertEqual(pooler_parameters('abc@#%&')['password'], 'abc@#%&')
         with self.assertRaises(ErroPharmaLeads):
             pooler_parameters('')
