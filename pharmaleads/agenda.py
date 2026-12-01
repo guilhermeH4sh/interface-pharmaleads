@@ -16,6 +16,7 @@ from urllib.request import Request, build_opener
 from .config import ErroPharmaLeads, SEGMENTOS_PADRAO
 from .gerador import montar_consultas, validar_segmentos
 from .supabase import SemRedirecionamento
+from .isolation import COLLECTOR_URL
 
 
 HORARIOS = (7, 13, 19)
@@ -95,7 +96,7 @@ def disparar(agora: datetime) -> None:
     token = os.environ.get('RENDER_COLLECTOR_TOKEN', '').strip()
     api_key = os.environ.get('RENDER_API_KEY', '').strip()
     destino = urlsplit(base)
-    if (destino.scheme != 'https' or not destino.hostname or destino.username or destino.password
+    if (base != COLLECTOR_URL or destino.scheme != 'https' or not destino.hostname or destino.username or destino.password
             or destino.path or destino.query or destino.fragment or not token or not api_key):
         raise ErroPharmaLeads('Configure a URL HTTPS, o token do coletor e a chave do Render no Cron Job.')
     request_id = f'agenda-{local:%Y-%m-%d-%H}'

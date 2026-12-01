@@ -177,3 +177,18 @@ test('transforma uma página de inicialização e timeout em 503', async () => {
     assert.match(res.body.error, /indisponível ou iniciando/);
   }
 });
+
+
+test('recusa destinos externos sem encaminhar token ou chave Render', async () => {
+  for (const url of ['https://collector.invalid', 'https://pharmaleads-collector.onrender.com.invalid',
+    'https://pharmaleads-collector.onrender.com:8443', 'https://pharmaleads-collector.onrender.com/path']) {
+    const calls = setupRender(async () => { throw new Error('Não deveria encaminhar'); });
+    process.env.RENDER_COLLECTOR_URL = url;
+    setApiKey('secret-test');
+    const res = response();
+    await handler({ method: 'GET', headers: { authorization: 'Bearer jwt-de-teste' } }, res);
+    assert.equal(res.statusCode, 502);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /^https:\/\/zofekhywrxlgziqcfeml\.supabase\.co\/auth\/v1\/user$/);
+  }
+});

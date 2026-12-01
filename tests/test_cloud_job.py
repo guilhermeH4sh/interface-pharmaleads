@@ -15,6 +15,20 @@ from pharmaleads.config import ErroPharmaLeads
 
 
 class TestCloudJob(unittest.TestCase):
+    def test_gosom_does_not_inherit_service_credentials(self):
+        process = MagicMock()
+        process.wait.return_value = 0
+        process.poll.return_value = 0
+        with patch.dict(os.environ, {'PATH': 'safe-path', 'SUPABASE_PASSWORD': 'secret',
+                                    'RENDER_API_KEY': 'secret', 'CRON_DATABASE_PASSWORD': 'secret'}), \
+                patch.object(cloud_job.subprocess, 'Popen', return_value=process) as popen:
+            cloud_job._rodar_processo(['google-maps-scraper'], timeout=1)
+        child_env = popen.call_args.kwargs['env']
+        self.assertEqual(child_env['PATH'], 'safe-path')
+        self.assertNotIn('SUPABASE_PASSWORD', child_env)
+        self.assertNotIn('RENDER_API_KEY', child_env)
+        self.assertNotIn('CRON_DATABASE_PASSWORD', child_env)
+
     def test_limites_da_coleta(self):
         with patch.dict(os.environ, {'LOCAIS':'Curitiba, PR', 'SEGMENTOS':'varejo,manipulacao',
                                      'PROFUNDIDADE':'1', 'SUPABASE_EMAIL':'teste@example.com',
@@ -34,7 +48,7 @@ class TestCloudJob(unittest.TestCase):
             fake_client = MagicMock()
             fake_client.ultimo_novos = 1
             fake_client.salvar.side_effect = len
-            fake_config = {'SUPABASE_URL':'https://teste.supabase.co', 'SUPABASE_SECRET_KEY':'sb_secret_fake'}
+            fake_config = {'SUPABASE_URL':'https://zofekhywrxlgziqcfeml.supabase.co', 'SUPABASE_SECRET_KEY':'sb_secret_fake'}
 
             def docker(command, **_):
                 pasta = Path(command[command.index('-v') + 1].split(':/gmapsdata')[0])

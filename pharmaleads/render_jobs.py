@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, build_opener
 
 from .supabase import SemRedirecionamento
+from .isolation import RENDER_SERVICE_ID
 
 COMANDO_JOB = '/opt/pharmaleads-venv/bin/python -m pharmaleads.render_one_off '
 MARCADOR_JOB = 'PHARMALEADS_JOB_STATE '
@@ -38,8 +39,8 @@ def decodificar_entrada(texto: str) -> dict:
 
 class RenderJobs:
     def __init__(self, servico: str, chave: str):
-        if not re.fullmatch(r'srv-[a-z0-9]+', servico) or not chave or not chave.isascii():
-            raise ErroRender('Configuração de One-Off Jobs incompleta no Render ou na Vercel.')
+        if servico != RENDER_SERVICE_ID or not chave or not chave.isascii():
+            raise ErroRender('One-Off Jobs exigem o serviço exclusivo do PharmaLeads e uma credencial válida.')
         self.servico = servico
         self.caminho = f'/services/{servico}/jobs'
         self.chave = chave

@@ -1,11 +1,11 @@
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
-import { AUTHORIZED_USER_ID, SESSION_KEY, clearSupabaseSession, savedSupabaseSession, validSupabaseSession } from "./backend";
+import { authenticateSupabase, AUTHORIZED_USER_ID, SESSION_KEY, clearSupabaseSession, savedSupabaseSession, validSupabaseSession } from "./backend";
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 afterEach(() => vi.unstubAllGlobals());
 
-test("não reaproveita tokens do projeto Luna após separar o banco", () => {
-  const legacy = { access_token: "luna-access", refresh_token: "luna-refresh", expires_at: Date.now() + 3600000 };
+test("não reaproveita tokens de uma sessão antiga após separar o banco", () => {
+  const legacy = { access_token: "legacy-access", refresh_token: "legacy-refresh", expires_at: Date.now() + 3600000 };
   localStorage.setItem("pharmaleads-supabase-session", JSON.stringify(legacy));
   sessionStorage.setItem("pharmaleads-supabase-session", JSON.stringify(legacy));
   expect(savedSupabaseSession()).toBeNull();
@@ -44,4 +44,13 @@ test("renovação pendente não restaura a sessão depois de sair da plataforma"
   release(new Response(JSON.stringify({ access_token: "new", refresh_token: "new", expires_in: 3600, user: { id: AUTHORIZED_USER_ID } })));
   await expect(refreshing).rejects.toThrow("Sessão encerrada");
   expect(savedSupabaseSession()).toBeNull();
+});
+
+
+test("recusa URL de autenticação externa antes de transmitir credenciais", async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  await expect(authenticateSupabase("password", { email: "test@example.invalid", password: "fake" },
+    "https://database.invalid", "fake-key")).rejects.toThrow("banco PharmaLeads");
+  expect(fetcher).not.toHaveBeenCalled();
 });

@@ -15,6 +15,16 @@ from pharmaleads.render_service import ColetorRender, Handler
 
 
 class TestAgenda(unittest.TestCase):
+    def test_rejects_external_url_before_sending_credentials(self):
+        with patch('pharmaleads.agenda.build_opener') as opener:
+            for url in ('https://collector.invalid', 'https://pharmaleads-collector.onrender.com.invalid',
+                        'https://pharmaleads-collector.onrender.com:8443'):
+                with patch.dict('os.environ', {'RENDER_COLLECTOR_URL': url,
+                                'RENDER_COLLECTOR_TOKEN': 'fake', 'RENDER_API_KEY': 'fake'}):
+                    with self.assertRaises(ErroPharmaLeads):
+                        disparar(datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc))
+            opener.assert_not_called()
+
     def test_cada_horario_visita_cidades_das_27_ufs_sem_duplicatas(self):
         for hora in HORARIOS:
             locais = plano_agendado(hora, '2026-11-24')
@@ -61,7 +71,7 @@ class TestAgenda(unittest.TestCase):
         resposta.status = 202
         abrir.return_value.open.side_effect = [HTTPError('', 409, '', {}, None), resposta]
         with patch.dict('os.environ', {
-            'RENDER_COLLECTOR_URL': 'https://coletor.example.org',
+            'RENDER_COLLECTOR_URL': 'https://pharmaleads-collector.onrender.com',
             'RENDER_COLLECTOR_TOKEN': 'token-de-teste',
             'RENDER_API_KEY': 'chave-de-teste',
         }):
@@ -69,7 +79,7 @@ class TestAgenda(unittest.TestCase):
         dormir.assert_called_once_with(60)
         req = abrir.return_value.open.call_args.args[0]
         entrada = json.loads(req.data)
-        self.assertEqual(req.full_url, 'https://coletor.example.org/v1/jobs/start')
+        self.assertEqual(req.full_url, 'https://pharmaleads-collector.onrender.com/v1/jobs/start')
         self.assertEqual((entrada['grupo'], entrada['request_id']), ('13', 'agenda-2026-11-15-13'))
 
     @patch('pharmaleads.render_service.subprocess.Popen')

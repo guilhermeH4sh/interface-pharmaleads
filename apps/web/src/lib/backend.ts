@@ -197,6 +197,9 @@ export async function authenticateSupabase(
   customUrl = SUPABASE_URL,
   customKey = PUBLISHABLE_KEY
 ): Promise<SupabaseSession> {
+  if (customUrl !== SUPABASE_URL || customKey !== PUBLISHABLE_KEY) {
+    throw new AccessError("Use somente a configuração do banco PharmaLeads.");
+  }
   const generation = authGeneration;
   const response = await fetch(`${customUrl}/auth/v1/token?grant_type=${grant}`, {
     method: "POST",

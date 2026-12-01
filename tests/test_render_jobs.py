@@ -13,8 +13,15 @@ from pharmaleads.render_service import Handler, validar_entrada
 
 
 class TestRenderJobs(unittest.TestCase):
+    def test_rejects_other_services_before_any_request(self):
+        with patch('pharmaleads.render_jobs.build_opener') as opener:
+            for service in ('srv-example', '', 'srv-dbpeenom7kps73amrt80/../other'):
+                with self.assertRaises(ErroRender):
+                    RenderJobs(service, 'fake-key')
+            opener.assert_not_called()
+
     def setUp(self):
-        self.cliente = RenderJobs('srv-teste', 'chave-ficticia')
+        self.cliente = RenderJobs('srv-dbpeenom7kps73amrt80', 'chave-ficticia')
         self.entrada = validar_entrada({
             'locais': 'São Paulo, SP\nCuritiba, PR', 'segmentos': 'manipulacao',
             'profundidade': '1', 'modo': 'nacional', 'rodada': '3', 'total_rodadas': '5',
@@ -25,7 +32,7 @@ class TestRenderJobs(unittest.TestCase):
         self.entrada['locais'] += '; $(echo exemplo)'
 
         def api(caminho, *, metodo, dados):
-            self.assertEqual((caminho, metodo), ('/services/srv-teste/jobs', 'POST'))
+            self.assertEqual((caminho, metodo), ('/services/srv-dbpeenom7kps73amrt80/jobs', 'POST'))
             self.assertEqual(dados['planId'], 'plan-srv-008')
             self.assertEqual(len(shlex.split(dados['startCommand'])), 4)
             self.assertTrue(dados['startCommand'].startswith(COMANDO_JOB))
@@ -80,7 +87,7 @@ class TestRenderJobs(unittest.TestCase):
     def test_cancelamento_e_corrida_com_termino_do_job(self):
         with patch.object(self.cliente, '_api', return_value=None) as api:
             self.assertEqual(self.cliente.cancelar(self.job)['status'], 'cancelling')
-        api.assert_called_once_with('/services/srv-teste/jobs/job-teste/cancel', metodo='POST')
+        api.assert_called_once_with('/services/srv-dbpeenom7kps73amrt80/jobs/job-teste/cancel', metodo='POST')
         with patch.object(self.cliente, '_api', side_effect=[
             ErroRender('Terminou'), {**self.job, 'status': 'succeeded'},
         ]):

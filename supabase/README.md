@@ -3,8 +3,7 @@
 Projeto: `pharmaleads` (`zofekhywrxlgziqcfeml`). URL da API:
 `https://zofekhywrxlgziqcfeml.supabase.co`.
 
-O Luna_Whatsapp é um produto separado. Não aplicar scripts ou configurar coletores
-PharmaLeads nesse projeto.
+Aplicar scripts e configurar coletores exclusivamente no projeto informado acima.
 
 As migrations em `migrations/` registram a estrutura copiada do banco original:
 todas as 28 colunas, chave primária, checks, RLS, funções, índices e triggers.

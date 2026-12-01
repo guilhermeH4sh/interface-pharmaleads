@@ -50,9 +50,10 @@ class Supabase:
         self.segredo = segredo if segredo is not None else valores['SUPABASE_SECRET_KEY']
         partes = urlsplit(url)
         if (partes.scheme != 'https' or not partes.hostname
-                or not partes.hostname.endswith('.supabase.co')
+                or partes.hostname != 'zofekhywrxlgziqcfeml.supabase.co'
+                or partes.port not in (None, 443)
                 or partes.username or partes.password or partes.path or partes.query or partes.fragment):
-            raise ErroPharmaLeads('Configure SUPABASE_URL com a URL HTTPS do projeto no arquivo .env.')
+            raise ErroPharmaLeads('SUPABASE_URL deve apontar exclusivamente para o projeto pharmaleads (zofekhywrxlgziqcfeml).')
         if self.modo_usuario:
             self.segredo = publica if publica is not None else valores['SUPABASE_PUBLISHABLE_KEY']
             self.email = email if email is not None else valores['SUPABASE_EMAIL']

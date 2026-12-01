@@ -73,10 +73,17 @@ def _encerrar(proc: subprocess.Popen) -> None:
 
 def _rodar_processo(comando: list[str], timeout: int = 1500) -> None:
     """Roda o Gosom e encerra o processo quando o serviço recebe SIGTERM."""
+    # O scraper não precisa receber as credenciais usadas para gravar os leads.
+    permitidas = {'PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP',
+                  'TMPDIR', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'LC_ALL', 'LD_LIBRARY_PATH',
+                  'PLAYWRIGHT_BROWSERS_PATH', 'SSL_CERT_FILE', 'SSL_CERT_DIR'}
+    ambiente = {chave: valor for chave, valor in os.environ.items() if chave.upper() in permitidas}
+    ambiente['DISABLE_TELEMETRY'] = '1'
     proc = subprocess.Popen(
         comando,
         stdout=sys.stderr if os.environ.get('PHARMALEADS_PROGRESS') == '1' else None,
         start_new_session=os.name == 'posix',
+        env=ambiente,
     )
     anterior = signal.getsignal(signal.SIGTERM) if hasattr(signal, 'SIGTERM') else None
 

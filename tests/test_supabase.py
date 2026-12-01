@@ -11,7 +11,7 @@ from pharmaleads.config import ErroPharmaLeads
 
 class TestTransporte(unittest.TestCase):
     def setUp(self):
-        self.cliente = Supabase('https://teste.supabase.co', 'sb_secret_fake')
+        self.cliente = Supabase('https://zofekhywrxlgziqcfeml.supabase.co', 'sb_secret_fake')
         self.cliente.opener = Mock()
 
     def test_paginacao_respeita_limite_menor_do_servidor(self):
@@ -103,7 +103,7 @@ class TestTransporte(unittest.TestCase):
 
     def test_chave_publica_e_url_insegura_sao_rejeitadas(self):
         with self.assertRaises(ErroPharmaLeads):
-            Supabase('https://teste.supabase.co', 'sb_publishable_fake')
+            Supabase('https://zofekhywrxlgziqcfeml.supabase.co', 'sb_publishable_fake')
         with self.assertRaises(ErroPharmaLeads):
             Supabase('http://teste.supabase.co', 'sb_secret_fake')
 
@@ -111,7 +111,7 @@ class TestTransporte(unittest.TestCase):
 class TestLoginJWT(unittest.TestCase):
     def setUp(self):
         self.uid = '677ed1e4-3e73-4f2c-951f-e77386f305da'
-        self.cliente = Supabase('https://teste.supabase.co', publica='sb_publishable_fake',
+        self.cliente = Supabase('https://zofekhywrxlgziqcfeml.supabase.co', publica='sb_publishable_fake',
             email='user@example.test', senha='senha-privada', uid=self.uid)
         self.cliente.opener = Mock()
 

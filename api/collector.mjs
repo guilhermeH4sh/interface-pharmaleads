@@ -1,6 +1,7 @@
 import { CAPITAIS, entradaNacional } from './cobertura.mjs';
 
 const SUPABASE_URL = 'https://zofekhywrxlgziqcfeml.supabase.co';
+const COLLECTOR_URL = 'https://pharmaleads-collector.onrender.com';
 const PUBLISHABLE_KEY = 'sb_publishable_VLIpMJUE-4xZFw3_wsjVZQ_mibDoMlb';
 const AUTHORIZED_USER_ID = '677ed1e4-3e73-4f2c-951f-e77386f305da';
 const TERMS = { varejo: 3, manipulacao: 1, homeopatia: 1, veterinaria: 1, distribuidoras: 2 };
@@ -38,7 +39,7 @@ async function authorized(req) {
   const match = /^Bearer ([^\s]+)$/.exec(header(req, 'authorization'));
   if (!match) return false;
   const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-    headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${match[1]}` }, signal: AbortSignal.timeout(10000),
+    redirect: 'error', headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${match[1]}` }, signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) return false;
   const user = await response.json();
@@ -50,8 +51,8 @@ function configRender() {
   const token = process.env.RENDER_COLLECTOR_TOKEN || '';
   let parsed;
   try { parsed = new URL(base); } catch { parsed = null; }
-  if (!parsed || parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) {
-    throw new Error('Configure RENDER_COLLECTOR_URL com a URL HTTPS do Web Service na Vercel.');
+  if (base !== COLLECTOR_URL || !parsed || parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('RENDER_COLLECTOR_URL deve apontar exclusivamente para o coletor PharmaLeads.');
   }
   if (!token) throw new Error('Configure RENDER_COLLECTOR_TOKEN na Vercel.');
   return { base, token, apiKey: process.env.RENDER_API_KEY?.trim() || '' };
