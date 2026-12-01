@@ -47,6 +47,20 @@ class RenderJobs:
         self.opener = build_opener(SemRedirecionamento())
 
     def _api(self, caminho: str, *, metodo='GET', dados=None, parametros=()):
+        # Autoriza operações específicas antes de montar qualquer requisição.
+        service = f'/services/{RENDER_SERVICE_ID}'
+        job_path = re.fullmatch(re.escape(service) + r'/jobs/(job-[a-zA-Z0-9-]+)(/cancel)?', caminho)
+        allowed = ((caminho == service and metodo == 'GET')
+                   or (caminho == service + '/jobs' and metodo in ('GET', 'POST'))
+                   or (job_path is not None and metodo == ('POST' if job_path[2] else 'GET')))
+        if caminho == '/logs' and metodo == 'GET':
+            resources = [value for key, value in parametros if key == 'resource']
+            if len(resources) == 1 and re.fullmatch(r'job-[a-zA-Z0-9-]+', resources[0]):
+                # Confirma a associação do job pelo endpoint do serviço autorizado.
+                self._api(f'{service}/jobs/{resources[0]}')
+                allowed = True
+        if not allowed:
+            raise ErroRender('Operação fora do serviço PharmaLeads recusada.')
         url = 'https://api.render.com/v1' + caminho
         if parametros:
             url += '?' + urlencode(parametros)

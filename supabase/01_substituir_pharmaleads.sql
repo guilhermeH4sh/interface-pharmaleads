@@ -1,5 +1,17 @@
 BEGIN;
 
+DO $$
+BEGIN
+  IF to_regclass('pharmaleads_ops.control') IS NULL THEN
+    RAISE EXCEPTION 'Identidade do banco não comprovada; substituição recusada';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pharmaleads_ops.control
+                 WHERE id=1 AND project_ref='zofekhywrxlgziqcfeml')
+     OR EXISTS (SELECT 1 FROM pg_tables WHERE schemaname='public' AND tablename<>'pharmaleads') THEN
+    RAISE EXCEPTION 'Banco exclusivo PharmaLeads não confirmado';
+  END IF;
+END $$;
+
 -- Substitui somente public.pharmaleads. Sem CASCADE: se outra tabela depender
 -- dela, o PostgreSQL interrompe a operação em vez de alterar essa dependência.
 DROP TABLE IF EXISTS public.pharmaleads;

@@ -5,6 +5,7 @@ import ipaddress
 import asyncio
 import os
 import re
+import socket
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -68,16 +69,30 @@ def url_publica(url: str) -> bool:
     """Aceita apenas páginas HTTP(S) externas; evita endereços locais óbvios."""
     try:
         partes = urlsplit(url)
-        if partes.scheme not in ('http', 'https') or not partes.hostname or partes.username or partes.password:
+        if (partes.scheme not in ('http', 'https') or not partes.hostname
+                or partes.username or partes.password or partes.port not in (None, 80, 443)):
             return False
         host = partes.hostname.lower().rstrip('.')
         if host == 'localhost' or host.endswith('.local'):
             return False
         try:
-            return not ipaddress.ip_address(host).is_private and not ipaddress.ip_address(host).is_loopback
+            return ipaddress.ip_address(host).is_global
         except ValueError:
             return True
     except ValueError:
+        return False
+
+
+def destino_publico(url: str) -> bool:
+    """Recusa DNS privado, misto ou indisponível antes de visitar a página."""
+    if not url_publica(url):
+        return False
+    try:
+        p = urlsplit(url)
+        addresses = socket.getaddrinfo(p.hostname, p.port or (443 if p.scheme == 'https' else 80),
+                                      type=socket.SOCK_STREAM)
+        return bool(addresses) and all(ipaddress.ip_address(a[4][0]).is_global for a in addresses)
+    except (OSError, ValueError):
         return False
 
 
@@ -129,7 +144,15 @@ def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
     async def coletar() -> list[ContatoSite]:
         async with async_playwright() as runtime:
             navegador = await runtime.chromium.launch(headless=True)
-            contexto = await navegador.new_context(user_agent='PharmaLeads/1.0 (+contato público)')
+            contexto = await navegador.new_context(user_agent='PharmaLeads/1.0 (+contato público)',
+                                                  service_workers='block')
+            async def filtrar(route):
+                request = route.request
+                if request.method not in ('GET', 'HEAD') or not await asyncio.to_thread(destino_publico, request.url):
+                    await route.abort()
+                else:
+                    await route.continue_()
+            await contexto.route('**/*', filtrar)
             semaforo = asyncio.Semaphore(concorrencia)
 
             async def visitar(lead: dict) -> ContatoSite | None:

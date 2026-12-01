@@ -163,8 +163,6 @@ DECLARE atualizados integer;
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.pharmaleads'::regclass
              AND attname = 'tem_email_publico' AND attgenerated = 's') THEN
-    PERFORM cron.unschedule(jobid) FROM cron.job
-      WHERE jobname IN ('pharmaleads-email-index', 'pharmaleads-email-backfill');
     RETURN 0;
   END IF;
   -- Espera o índice terminar, evitando varrer a tabela em cada lote.
@@ -179,10 +177,6 @@ BEGIN
   UPDATE public.pharmaleads AS p SET tem_email_publico = false
   FROM lote WHERE p.chave = lote.chave; -- O trigger calcula o valor real uma única vez.
   GET DIAGNOSTICS atualizados = ROW_COUNT;
-  IF NOT EXISTS (SELECT 1 FROM public.pharmaleads WHERE tem_email_publico IS NULL LIMIT 1) THEN
-    PERFORM cron.unschedule(jobid) FROM cron.job
-      WHERE jobname IN ('pharmaleads-email-index', 'pharmaleads-email-backfill');
-  END IF;
   RETURN atualizados;
 END;
 $function$

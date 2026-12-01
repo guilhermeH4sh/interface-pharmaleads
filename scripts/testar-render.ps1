@@ -6,6 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $api = 'https://api.render.com/v1'
 $nome = 'pharmaleads-collector'
+$serviceId = 'srv-dbpeenom7kps73amrt80'
 $chave = Read-Host 'Cole a chave da API do Render e pressione Enter' -AsSecureString
 if (!$chave.Length) {
     throw 'A chave da API esta vazia.'
@@ -20,8 +21,8 @@ $etapa = 'buscar o servico'
 
 try {
     Write-Host "Buscando $nome na conta do Render..."
-    $lista = Invoke-RestMethod -Uri "$api/services?name=$nome&includePreviews=false&limit=100" -Headers $cabecalhos -TimeoutSec 30
-    $servicos = @($lista | ForEach-Object { $_.service } | Where-Object { $_.name -eq $nome -and $_.type -eq 'web_service' })
+    $servicoAutorizado = Invoke-RestMethod -Uri "$api/services/$serviceId" -Headers $cabecalhos -TimeoutSec 30
+    $servicos = @($servicoAutorizado | Where-Object { $_.id -eq $serviceId -and $_.name -eq $nome -and $_.type -eq 'web_service' })
     if ($servicos.Count -ne 1 -or $servicos[0].id -notmatch '^srv-[a-z0-9]+$') {
         throw "Esperava um Web Service chamado $nome, mas encontrei $($servicos.Count). Confira a conta e o nome no Render."
     }

@@ -1,5 +1,8 @@
 # Executor municipal exclusivo — alterações locais, não publicadas
 
+> Registro histórico anterior à publicação. Para o estado atual, a agenda e as
+> proteções de isolamento, consulte [Isolamento da coleta PharmaLeads](feature-isolamento-pharmaleads.md).
+
 ## Escopo autorizado
 
 - Supabase: `zofekhywrxlgziqcfeml`, host `zofekhywrxlgziqcfeml.supabase.co`.
