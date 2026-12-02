@@ -30,6 +30,8 @@ export interface LeadItem {
   avaliacao?: number;
   qtdAvaliacoes?: number;
   avaliacoesRecentes?: Array<{ nota?: string; texto?: string; data?: string }>;
+  horariosGoogle?: Array<{ dia: string; periodos: string[] }>;
+  avaliacoesPorEstrelaGoogle?: Array<{ estrelas: number; quantidade: number }>;
   link?: string;
   whatsappLink?: string;
   whatsappPublicado?: string;

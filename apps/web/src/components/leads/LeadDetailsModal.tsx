@@ -36,17 +36,36 @@ const SITUACAO_LABELS: Record<string, string> = {
   fechada: "Fechada",
 };
 
+const WEEKDAYS = [
+  ["monday", "Segunda-feira"], ["tuesday", "Terça-feira"], ["wednesday", "Quarta-feira"],
+  ["thursday", "Quinta-feira"], ["friday", "Sexta-feira"], ["saturday", "Sábado"], ["sunday", "Domingo"],
+];
+
+function weekdayOrder(day: string) {
+  const normalized = day.trim().toLowerCase();
+  const index = WEEKDAYS.findIndex(([english, portuguese]) => normalized === english || normalized === portuguese.toLowerCase());
+  return index === -1 ? WEEKDAYS.length : index;
+}
+
 export function LeadDetailsModal({ lead, onClose, onChangeStatus, onAddToCrm, onVerifyWhatsApp, showStatusControls = true }: LeadDetailsModalProps) {
   const [verificationRequest, setVerificationRequest] = useState<{ id: string; saving: boolean; error?: string }>();
+  const [numberDraft, setNumberDraft] = useState<{ id: string; value: string }>();
+  const [testedNumber, setTestedNumber] = useState<{ id: string; number: string }>();
   if (!lead) return null;
 
   const emails = parseLeadEmails(lead.email);
+  const horarios = [...(lead.horariosGoogle ?? [])].sort((a, b) => weekdayOrder(a.dia) - weekdayOrder(b.dia));
   const verification = lead.whatsappVerificacao;
-  const candidate = normalizeWhatsAppNumber(verification?.numero) ?? lead.whatsappPublicado ?? normalizeWhatsAppNumber(lead.telefone);
+  const originalCandidate = normalizeWhatsAppNumber(verification?.numero) ?? lead.whatsappPublicado ?? normalizeWhatsAppNumber(lead.telefone);
+  const draft = numberDraft?.id === lead.id ? numberDraft.value : originalCandidate ?? "";
+  const candidate = normalizeWhatsAppNumber(draft);
+  const matchesVerification = candidate && candidate === normalizeWhatsAppNumber(verification?.numero);
+  const tested = testedNumber?.id === lead.id && testedNumber.number === candidate;
   const verificationTime = verification && Date.parse(verification.verificado_em);
   const currentRequest = verificationRequest?.id === lead.id ? verificationRequest : undefined;
   const saveVerification = async (estado: WhatsAppState) => {
     if (!candidate || !onVerifyWhatsApp || currentRequest?.saving) return;
+    if (estado === "confirmado" && !tested) return;
     const id = lead.id;
     setVerificationRequest({ id, saving: true });
     try {
@@ -158,30 +177,37 @@ export function LeadDetailsModal({ lead, onClose, onChangeStatus, onAddToCrm, on
                 {formatPhone(lead.telefone)}
               </span>
             </div>
-            {candidate && (onVerifyWhatsApp || lead.whatsappLink) && (
+            {(onVerifyWhatsApp || lead.whatsappLink) && (
               <div className="mt-3 space-y-2 border-t border-border pt-2.5">
+                <p className="text-xs text-muted-foreground">Telefone cadastrado não comprova WhatsApp ativo. Abra o número e confira a conta antes de confirmar.</p>
+                {onVerifyWhatsApp && <label className="block text-xs text-muted-foreground">
+                  Número do WhatsApp (pode ser diferente do telefone)
+                  <input type="tel" value={draft} className={cn(ui.input, "mt-1")}
+                    onChange={event => { setNumberDraft({ id: lead.id, value: event.target.value }); setTestedNumber(undefined); }} />
+                </label>}
                 <p className="text-sm font-medium text-foreground">
-                  {verification?.estado === "confirmado" ? "WhatsApp confirmado"
-                    : verification?.estado === "indisponivel" ? "WhatsApp indisponível na última verificação"
-                    : lead.whatsappPublicado ? "WhatsApp publicado no site, aguardando confirmação"
-                    : "WhatsApp por confirmar"}
+                  {matchesVerification && verification?.estado === "confirmado" ? "WhatsApp confirmado manualmente"
+                    : matchesVerification && verification?.estado === "indisponivel" ? "WhatsApp indisponível na última verificação"
+                    : candidate && candidate === lead.whatsappPublicado ? "WhatsApp publicado no site, aguardando confirmação"
+                    : "Número não verificado no WhatsApp"}
                 </p>
-                <p className="text-xs text-muted-foreground">{formatPhone(candidate.slice(2))}
-                  {verificationTime && Number.isFinite(verificationTime)
+                <p className="text-xs text-muted-foreground">{candidate ? formatPhone(candidate.slice(2)) : "Informe um número com DDD"}
+                  {matchesVerification && verificationTime && Number.isFinite(verificationTime)
                     ? ` · Verificado em ${new Date(verificationTime).toLocaleDateString("pt-BR")}` : ""}
                 </p>
-                <a
+                {candidate && <a
                   href={whatsAppUrl(candidate)}
+                  onClick={() => setTestedNumber({ id: lead.id, number: candidate })}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-xs text-brand hover:underline font-semibold"
                 >
-                  {lead.whatsappLink ? "Abrir no WhatsApp" : "Testar número no WhatsApp"} <ExternalLink size={12} />
-                </a>
+                  {matchesVerification && verification?.estado === "confirmado" ? "Abrir no WhatsApp" : "Testar número no WhatsApp"} <ExternalLink size={12} />
+                </a>}
                 {onVerifyWhatsApp && <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={currentRequest?.saving} className={cn(ui.btnSecondary, "h-9 px-3 text-xs")}
+                  <button type="button" disabled={currentRequest?.saving || !candidate || !tested} className={cn(ui.btnSecondary, "h-9 px-3 text-xs")}
                     onClick={() => void saveVerification("confirmado")}>Confirmar WhatsApp</button>
-                  <button type="button" disabled={currentRequest?.saving} className={cn(ui.btnSecondary, "h-9 px-3 text-xs")}
+                  <button type="button" disabled={currentRequest?.saving || !candidate} className={cn(ui.btnSecondary, "h-9 px-3 text-xs")}
                     onClick={() => void saveVerification("indisponivel")}>Marcar indisponível</button>
                 </div>}
                 {currentRequest?.error && <p role="alert" className="text-xs text-muted-foreground">{currentRequest.error}</p>}
@@ -234,15 +260,43 @@ export function LeadDetailsModal({ lead, onClose, onChangeStatus, onAddToCrm, on
             )}
           </div>
 
+          {horarios.length > 0 && (
+            <div className="p-3.5 rounded-xl bg-surface border border-border">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+                <Clock size={12} className="text-brand" /> Horários publicados no Google
+              </span>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                {horarios.map(({ dia, periodos }) => (
+                  <div key={dia} className="contents">
+                    <dt className="font-medium">{WEEKDAYS[weekdayOrder(dia)]?.[1] ?? dia}</dt>
+                    <dd>{periodos.join(" · ")}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
+
           {/* Avaliação Google */}
-          {lead.avaliacao != null && (
+          {(lead.avaliacao != null || Boolean(lead.avaliacoesPorEstrelaGoogle?.length)) && (
             <div className="p-3.5 rounded-xl bg-surface border border-border">
               <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1 flex items-center gap-1">
                 <Star size={12} className="text-brand fill-current" /> Reputação Google
               </span>
-              <span className="text-foreground text-xs font-semibold">
-                {lead.avaliacao} ★ ({lead.qtdAvaliacoes || 0} avaliações)
-              </span>
+              {lead.avaliacao != null && (
+                <p className="text-foreground text-xs font-semibold">
+                  {lead.avaliacao} ★{lead.qtdAvaliacoes != null && ` (${lead.qtdAvaliacoes.toLocaleString("pt-BR")} avaliações)`}
+                </p>
+              )}
+              {Boolean(lead.avaliacoesPorEstrelaGoogle?.length) && (
+                <ul aria-label="Avaliações por estrelas" className="mt-2 space-y-1 text-xs">
+                  {lead.avaliacoesPorEstrelaGoogle?.map(({ estrelas, quantidade }) => (
+                    <li key={estrelas} className="flex justify-between gap-2">
+                      <span>{estrelas} {estrelas === 1 ? "estrela" : "estrelas"}</span>
+                      <span>{quantidade.toLocaleString("pt-BR")}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
           {Boolean(lead.avaliacoesRecentes?.length) && (

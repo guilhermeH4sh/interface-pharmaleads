@@ -29,8 +29,24 @@ const SUPABASE_LIST_COLUMNS = [
   "enriquecimento_site:dados_brutos->enriquecimento_site",
   "whatsapp_verificacao",
   "avaliacoes_recentes:dados_brutos->avaliacoes_recentes",
+  "open_hours:dados_brutos->open_hours",
+  "reviews_per_rating:dados_brutos->reviews_per_rating",
+  "place_id:dados_brutos->>place_id",
 ].join(",");
 let whatsappColumnAvailable = true;
+
+function restoreLeadDetails({
+  cnpj, cnpj_origem, cnpj_confianca, fonte_dados, enriquecimento_site, avaliacoes_recentes,
+  open_hours, reviews_per_rating, place_id, ...row
+}: Lead & NonNullable<Lead["dados_brutos"]>): Lead {
+  return {
+    ...row,
+    dados_brutos: row.dados_brutos ?? {
+      cnpj, cnpj_origem, cnpj_confianca, fonte_dados, enriquecimento_site, avaliacoes_recentes,
+      open_hours, reviews_per_rating, place_id,
+    },
+  };
+}
 
 async function fetchLeadTable(query: URLSearchParams, options: RequestInit) {
   const select = (query.get("select") ?? "").split(",");
@@ -306,12 +322,7 @@ export async function fetchSupabaseAllLeads(
       throw new Error(`Consulta ao Supabase falhou (HTTP ${response.status}).`);
     }
     const batch = (await response.json()) as Array<Lead & NonNullable<Lead["dados_brutos"]>>;
-    for (const { cnpj, cnpj_origem, cnpj_confianca, fonte_dados, enriquecimento_site, avaliacoes_recentes, ...row } of batch) {
-      rows.push({
-        ...row,
-        dados_brutos: row.dados_brutos ?? { cnpj, cnpj_origem, cnpj_confianca, fonte_dados, enriquecimento_site, avaliacoes_recentes },
-      });
-    }
+    rows.push(...batch.map(restoreLeadDetails));
     if (batch.length) {
       const nextKey = batch[batch.length - 1].chave;
       if (!nextKey || nextKey === lastKey) throw new Error("A paginação do Supabase retornou uma chave inválida.");
@@ -395,7 +406,8 @@ export async function fetchCrmCandidates(session: SupabaseSession, term: string,
     headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${active.access_token}` } });
   if (response.status === 401) throw new AccessError("Sua sessão expirou. Entre novamente na plataforma.");
   if (!response.ok) throw new Error(`Não foi possível buscar contatos para o CRM (HTTP ${response.status}).`);
-  return mapRawLeadsToItems(await response.json() as Lead[]);
+  const rows = await response.json() as Array<Lead & NonNullable<Lead["dados_brutos"]>>;
+  return mapRawLeadsToItems(rows.map(restoreLeadDetails));
 }
 
 function applyRemoteLeadFilters(query: URLSearchParams, filters: RemoteLeadFilters) {
@@ -536,11 +548,7 @@ export async function readRemoteLeads(session: SupabaseSession, filters: RemoteL
   const rows = options.peek ? fetched.slice(0, options.limit) : fetched;
   const deleted = loadDeletedIds();
   const geografia = new Map(rows.map(row => [row.chave, row]));
-  const items = options.idsOnly ? [] : mapRawLeadsToItems(rows.map(
-    ({ cnpj, cnpj_origem, cnpj_confianca, fonte_dados, enriquecimento_site, avaliacoes_recentes, ...row }) => ({
-      ...row, dados_brutos: row.dados_brutos ?? { cnpj, cnpj_origem, cnpj_confianca, fonte_dados, enriquecimento_site, avaliacoes_recentes },
-    }),
-  )).map(item => {
+  const items = options.idsOnly ? [] : mapRawLeadsToItems(rows.map(restoreLeadDetails)).map(item => {
     const row = geografia.get(item.id);
     return { ...item, uf: row?.uf_prospeccao ?? item.uf, origem: row?.fonte_prospeccao ?? item.origem };
   }).filter(item => (filters.includeCrm || (!item.crmIncluded && item.status === "Não contatado"))
@@ -786,6 +794,13 @@ function extractBairro(endereco: string): string {
   return "";
 }
 
+function mapsEntries(value: unknown): [string, unknown][] {
+  if (typeof value === "string") {
+    try { value = JSON.parse(value); } catch { return []; }
+  }
+  return value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : [];
+}
+
 export function mapRawLeadsToItems(rows: Lead[]): LeadItem[] {
   const overrides = loadCrmOverrides();
   const deleted = loadDeletedIds();
@@ -803,6 +818,18 @@ export function mapRawLeadsToItems(rows: Lead[]): LeadItem[] {
       const qtdNum = row.qtd_avaliacoes ? Number(row.qtd_avaliacoes) : undefined;
       const verification = row.whatsapp_verificacao ?? undefined;
       const verifiedNumber = verification?.estado === "confirmado" ? normalizeWhatsAppNumber(verification.numero) : undefined;
+      const horariosGoogle = mapsEntries(row.dados_brutos?.open_hours).flatMap(([dia, horas]) => {
+        const periodos = Array.isArray(horas) ? horas.filter((hora): hora is string => typeof hora === "string" && Boolean(hora.trim())) : [];
+        return dia.trim() && periodos.length ? [{ dia, periodos }] : [];
+      });
+      const avaliacoesPorEstrelaGoogle = mapsEntries(row.dados_brutos?.reviews_per_rating).flatMap(([estrelas, quantidade]) =>
+        /^[1-5]$/.test(estrelas) && typeof quantidade === "number" && Number.isSafeInteger(quantidade) && quantidade >= 0
+          ? [{ estrelas: Number(estrelas), quantidade }] : [],
+      ).sort((a, b) => b.estrelas - a.estrelas);
+      const placeId = row.dados_brutos?.place_id;
+      const googleMapsLink = typeof placeId === "string" && /^[\w-]+$/.test(placeId)
+        ? "https://www.google.com/maps/search/?" + new URLSearchParams({ api: "1", query: row.nome || row.endereco || placeId, query_place_id: placeId })
+        : undefined;
 
       return {
         id: row.chave,
@@ -830,7 +857,10 @@ export function mapRawLeadsToItems(rows: Lead[]): LeadItem[] {
         avaliacao: Number.isFinite(avaliacaoNum) ? avaliacaoNum : undefined,
         qtdAvaliacoes: Number.isFinite(qtdNum) ? qtdNum : undefined,
         avaliacoesRecentes: row.dados_brutos?.avaliacoes_recentes,
-        link: row.link || undefined,
+        horariosGoogle,
+        avaliacoesPorEstrelaGoogle: avaliacoesPorEstrelaGoogle.some(({ quantidade }) => quantidade > 0)
+          ? avaliacoesPorEstrelaGoogle : undefined,
+        link: row.link || googleMapsLink,
         ultimaColeta: row.ultima_coleta || undefined,
         updatedAt: override?.updatedAt,
         crmIncluded: typeof row.crm_included === "boolean" ? row.crm_included : override?.crmIncluded ?? false,

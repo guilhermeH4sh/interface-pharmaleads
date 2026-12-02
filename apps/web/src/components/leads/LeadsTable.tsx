@@ -192,12 +192,15 @@ export function LeadsTable({
                           target="_blank"
                           rel="noreferrer"
                           aria-label={`Abrir WhatsApp de ${row.nome}`}
-                          title="Abrir no WhatsApp"
+                          title="WhatsApp confirmado manualmente"
                           className="w-7 h-7 inline-flex items-center justify-center rounded-md text-brand hover:bg-primary-soft transition-colors"
                         >
                           <WhatsAppIcon />
                         </a>}
                       </div>
+                      {!row.whatsappLink && <span className="text-[11px] text-muted-foreground">
+                        {row.whatsappVerificacao?.estado === "indisponivel" ? "WhatsApp indisponível" : "WhatsApp não confirmado"}
+                      </span>}
                     </td>
                     <td className="py-3.5 px-3 text-muted-foreground max-w-[190px]">
                       {emails.length ? (
@@ -256,6 +259,9 @@ export function LeadsTable({
                       <h3 className="font-bold text-foreground truncate">{row.nome}</h3>
                       <p className="text-sm text-muted-foreground mt-0.5">{row.cidade} / {row.uf}</p>
                       <p className="text-sm text-foreground tabular-nums mt-0.5">{formatPhone(row.telefone)}</p>
+                      {!row.whatsappLink && <p className="text-xs text-muted-foreground mt-0.5">
+                        {row.whatsappVerificacao?.estado === "indisponivel" ? "WhatsApp indisponível" : "WhatsApp não confirmado"}
+                      </p>}
                       <p className="text-sm text-muted-foreground mt-0.5 truncate">
                         E-mail: {primaryEmail ? <a href={`mailto:${primaryEmail}`} className="text-brand hover:underline">{primaryEmail}</a> : "—"}
                       </p>

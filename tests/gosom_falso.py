@@ -46,6 +46,8 @@ def main() -> None:
                     address=f"Rua {i}, {cidade}", latitude="-23.5", longitude="-47.4",
                     cid=f"cid-{cidade}-{i}", link=f"https://maps.example/{cidade}/{i}",
                     review_count="10", review_rating="4.5",
+                    open_hours='{"Monday":["08:00–18:00"]}', reviews_per_rating='{"4":5,"5":5}',
+                    place_id=f'ChIJ-farmacia-{i}',
                 )
                 if i == 0:
                     reg.update(phone="(15) 99999-0000", website="https://farmacia0.example.com.br",

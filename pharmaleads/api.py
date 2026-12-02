@@ -209,8 +209,18 @@ class Handler(BaseHTTPRequestHandler):
                     try: offset=int(q.get('offset',['0'])[0])
                     except ValueError: raise ValueError('Página inválida.') from None
                     if not 0<=offset<=1000000: raise ValueError('Página inválida.')
-                    rows=db.con.execute('SELECT chave,nome,segmento,categoria,endereco,local_busca,telefone,telefone_normalizado,celular,whatsapp_link,site,emails,situacao,avaliacao,qtd_avaliacoes,latitude,longitude,link FROM lugares'+where+' ORDER BY nome,chave LIMIT 50 OFFSET ?',(*args,offset)).fetchall()
-                    return self.responder(200, {'items':[dict(r) for r in rows],'total':total,'next_offset':offset+len(rows) if offset+len(rows)<total else None})
+                    rows = db.con.execute(
+                        """SELECT chave,nome,segmento,categoria,endereco,local_busca,telefone,telefone_normalizado,
+                                  celular,whatsapp_link,site,emails,situacao,avaliacao,qtd_avaliacoes,latitude,longitude,link,
+                                  CASE WHEN json_valid(dados_brutos) THEN json_object(
+                                      'open_hours', json_extract(dados_brutos, '$.open_hours'),
+                                      'reviews_per_rating', json_extract(dados_brutos, '$.reviews_per_rating'),
+                                      'place_id', json_extract(dados_brutos, '$.place_id')
+                                  ) ELSE '{}' END AS dados_brutos
+                           FROM lugares""" + where + ' ORDER BY nome,chave LIMIT 50 OFFSET ?', (*args, offset),
+                    ).fetchall()
+                    items = [{**dict(row), 'dados_brutos': json.loads(row['dados_brutos'])} for row in rows]
+                    return self.responder(200, {'items':items,'total':total,'next_offset':offset+len(rows) if offset+len(rows)<total else None})
             if url.path.startswith('/api/'):
                 return self.responder(404, {'error':'Rota não encontrada.'})
             arquivo=(DIST / url.path.lstrip('/')).resolve()

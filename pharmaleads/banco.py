@@ -20,7 +20,7 @@ from .gerador import segmento_e_local
 # Campos do resultado do gosom que ocupam muito espaço e não precisamos guardar.
 CAMPOS_PESADOS = {
     "user_reviews", "user_reviews_extended", "images", "about", "popular_times",
-    "reviews_per_rating", "descriptions", "thumbnail", "street_view_url",
+    "descriptions", "thumbnail", "street_view_url",
 }
 
 COLUNAS_LUGARES = [
@@ -85,6 +85,9 @@ def analisar_telefone(texto: str) -> tuple[str, bool]:
 def dados_maps(linha: dict) -> dict:
     """Mantém só avaliações publicadas e campos leves do resultado do Maps."""
     brutos = {k: v for k, v in linha.items() if k not in CAMPOS_PESADOS and v}
+    for campo in ('open_hours', 'reviews_per_rating'):
+        if brutos.get(campo) in ('null', '{}', '[]'):
+            brutos.pop(campo)
     brutos['fonte_dados'] = 'Google Maps'
     try:
         avaliacoes = json.loads(linha.get('user_reviews') or '[]')

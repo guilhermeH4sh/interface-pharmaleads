@@ -62,6 +62,10 @@ class TestAPILocal(unittest.TestCase):
         self.req('/api/coletas',{'locais':['Curitiba, PR'],'segmentos':['manipulacao'],'profundidade':1})
         status=self.aguardar(); self.assertEqual(status['total_leads'],3)
         page=json.loads(self.req('/api/leads?uf=PR&q=Curitiba')[1]); self.assertEqual(page['total'],3)
+        perfil = page['items'][0]['dados_brutos']
+        self.assertEqual(json.loads(perfil['open_hours']), {'Monday': ['08:00–18:00']})
+        self.assertEqual(json.loads(perfil['reviews_per_rating']), {'4': 5, '5': 5})
+        self.assertEqual(perfil['place_id'], 'ChIJ-farmacia-0')
         page=json.loads(self.req('/api/leads?uf=SP')[1]); self.assertEqual(page['total'],0)
         _,dados,cabecalhos=self.req('/api/exportar?uf=PR')
         self.assertTrue(cabecalhos['Content-Type'].startswith('text/csv'))
