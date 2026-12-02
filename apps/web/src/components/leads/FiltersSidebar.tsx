@@ -79,8 +79,6 @@ export function FiltersSidebar({
     [availableOrigins]
   );
 
-  const hasFilters = Boolean(query.trim() || uf || segmentos.length) || (showStatusFilter && status !== STATUS_ALL) || origem !== ORIGEM_ALL || emailAvailability !== "todos" || whatsappConfirmed;
-
   const reset = () => {
     setQuery("");
     setUf("");
@@ -98,11 +96,9 @@ export function FiltersSidebar({
         <h2 className={cn(ui.cardTitle, "flex items-center gap-2")}>
           <Filter size={17} className="text-brand" aria-hidden="true" /> Filtros
         </h2>
-        {hasFilters && (
-          <button type="button" onClick={reset} className="text-xs font-semibold text-brand hover:underline underline-offset-4">
-            Limpar filtros
-          </button>
-        )}
+        <button type="button" onClick={reset} className="shrink-0 text-xs font-semibold text-brand hover:underline underline-offset-4">
+          Limpar filtros
+        </button>
       </div>
 
       <form
