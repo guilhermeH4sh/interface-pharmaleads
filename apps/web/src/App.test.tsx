@@ -216,7 +216,7 @@ test("CRM reutiliza apenas os contatos ativos e a aba Leads consulta só uma pá
   const paginated = queries.filter(url => new URL(url).searchParams.get("limit") === "11");
   expect(paginated).toHaveLength(2);
   expect(new URL(paginated[0]).searchParams.get("limit")).toBe("11");
-  expect(queries.filter(url => !paginated.includes(url))).toHaveLength(reads);
+  expect(queries.filter(url => new URL(url).searchParams.get("or")?.includes("crm_included.eq.true"))).toHaveLength(reads);
 });
 
 test("CRM oferece Não qualificado, persiste o status e não mostra Não contatado", async () => {
@@ -391,4 +391,30 @@ test("CRM protege contra race condition em movimentos rápidos consecutivos", as
   // Segunda requisição confirma "Qualificado"
   patchResolvers[1](new Response(JSON.stringify([{ ...row, crm_status: "Qualificado" }]), { status: 200 }));
   await waitFor(() => expect(within(screen.getByLabelText("Coluna Qualificado")).getByText("Farmácia Veloz")).toBeInTheDocument());
+});
+
+
+test("indicadores abrem o CRM por etapa e a logo volta à home", async () => {
+  const rows = [
+    { chave: "respondido", nome: "Farmácia respondida", crm_included: true, crm_status: "Respondido", endereco: "Teresina, PI" },
+    { chave: "qualificado", nome: "Farmácia qualificada", crm_included: true, crm_status: "Qualificado", endereco: "Curitiba, PR" },
+  ];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: AUTHORIZED_USER_ID }));
+    if (url.includes("/rpc/leads_resumo")) return new Response(JSON.stringify([{ totalLeads: 2, qualificados: 1, emContato: 1, estados: 2 }]));
+    return new Response(JSON.stringify(rows));
+  }));
+  render(<TestDashboard />);
+  await userEvent.click(screen.getByRole("button", { name: /Em contato/ }));
+  expect(window.location.pathname).toBe("/crm");
+  expect(new URLSearchParams(window.location.search).get("status")).toBe("contato");
+  expect(await screen.findByText("Farmácia respondida")).toBeInTheDocument();
+  expect(screen.queryByText("Farmácia qualificada")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Ir para home" }));
+  expect(window.location.pathname).toBe("/");
+  expect(await screen.findByRole("heading", { name: "Leads – Farmácias" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /Qualificados/ }));
+  expect(new URLSearchParams(window.location.search).get("status")).toBe("Qualificado");
+  expect(await screen.findByText("Farmácia qualificada")).toBeInTheDocument();
+  expect(screen.queryByText("Farmácia respondida")).not.toBeInTheDocument();
 });

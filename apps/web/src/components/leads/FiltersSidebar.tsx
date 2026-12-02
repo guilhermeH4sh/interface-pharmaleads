@@ -22,14 +22,12 @@ interface FiltersSidebarProps {
   selectedQuery?: string;
   selectedUF: string;
   selectedStatus: string;
-  selectedOrigem: string;
   selectedSegmentos: string[];
   selectedEmailAvailability: EmailAvailability;
   selectedWhatsappConfirmed?: boolean;
   onApplyFilters: (filters: SideFilters) => void;
   onResetFilters: () => void;
   availableUFs?: string[];
-  availableOrigins?: string[];
   statusOptions?: LeadStatus[];
   showStatusFilter?: boolean;
 }
@@ -46,14 +44,12 @@ export function FiltersSidebar({
   selectedQuery,
   selectedUF,
   selectedStatus,
-  selectedOrigem,
   selectedSegmentos,
   selectedEmailAvailability,
   selectedWhatsappConfirmed,
   onApplyFilters,
   onResetFilters,
   availableUFs,
-  availableOrigins,
   statusOptions = ["Qualificado", "Não qualificado", "Em contato", "Respondido", "Não contatado"],
   showStatusFilter = true,
 }: FiltersSidebarProps) {
@@ -61,7 +57,6 @@ export function FiltersSidebar({
   const [query, setQuery] = useState(selectedQuery ?? "");
   const [uf, setUf] = useState(selectedUF);
   const [status, setStatus] = useState(selectedStatus || STATUS_ALL);
-  const [origem, setOrigem] = useState(selectedOrigem || ORIGEM_ALL);
   const [segmentos, setSegmentos] = useState(selectedSegmentos);
   const [emailAvailability, setEmailAvailability] = useState<EmailAvailability>(selectedEmailAvailability);
   const [whatsappConfirmed, setWhatsappConfirmed] = useState(selectedWhatsappConfirmed ?? false);
@@ -74,16 +69,10 @@ export function FiltersSidebar({
     () => [{ value: STATUS_ALL, label: STATUS_ALL }, ...statusOptions.map((item) => ({ value: item, label: item }))],
     [statusOptions]
   );
-  const origemOptions = useMemo(
-    () => [{ value: ORIGEM_ALL, label: ORIGEM_ALL }, ...(availableOrigins ?? ["Google Maps", "Google Meu Negócio", "Outras fontes"]).map((item) => ({ value: item, label: item }))],
-    [availableOrigins]
-  );
-
   const reset = () => {
     setQuery("");
     setUf("");
     setStatus(STATUS_ALL);
-    setOrigem(ORIGEM_ALL);
     setSegmentos([]);
     setEmailAvailability("todos");
     setWhatsappConfirmed(false);
@@ -91,7 +80,7 @@ export function FiltersSidebar({
   };
 
   return (
-    <section className="w-full" aria-label="Filtros dos leads">
+    <section id="filtros-leads" className="w-full" aria-label="Filtros dos leads">
       <div className="flex items-center justify-between gap-3 mb-3">
         <h2 className={cn(ui.cardTitle, "flex items-center gap-2")}>
           <Filter size={17} className="text-brand" aria-hidden="true" /> Filtros
@@ -102,13 +91,13 @@ export function FiltersSidebar({
       </div>
 
       <form
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-end"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 items-end"
         onSubmit={(event) => {
           event.preventDefault();
-          onApplyFilters({ query: query.trim(), uf, statusSelect: showStatusFilter ? status : STATUS_ALL, origem, segmentos, emailAvailability, whatsappConfirmed });
+          onApplyFilters({ query: query.trim(), uf, statusSelect: showStatusFilter ? status : STATUS_ALL, origem: ORIGEM_ALL, segmentos, emailAvailability, whatsappConfirmed });
         }}
       >
-        {selectedQuery !== undefined && <label className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-4 text-sm text-muted-foreground" htmlFor={`${id}-query`}>
+        {selectedQuery !== undefined && <label className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-3 text-sm text-muted-foreground" htmlFor={`${id}-query`}>
           Nome da farmácia
           <input id={`${id}-query`} type="search" value={query}
             onChange={event => setQuery(event.target.value)} placeholder="Digite o nome da farmácia"
@@ -145,15 +134,6 @@ export function FiltersSidebar({
         />
 
         <Select
-          id={`${id}-origem`}
-          label="Origem"
-          value={origem}
-          options={origemOptions}
-          onChange={setOrigem}
-          triggerClassName="h-10"
-        />
-
-        <Select
           id={`${id}-email`}
           label="E-mail"
           value={emailAvailability}
@@ -162,7 +142,7 @@ export function FiltersSidebar({
           triggerClassName="h-10"
         />
 
-        <div className="flex flex-wrap items-center gap-4 sm:col-span-2 xl:col-span-4">
+        <div className="flex flex-wrap items-center gap-4 sm:col-span-2 xl:col-span-3">
           <button type="submit" className={cn(ui.btnBrand, "h-10 text-xs px-6")}>
             <Filter size={15} aria-hidden="true" /> Aplicar filtros
           </button>

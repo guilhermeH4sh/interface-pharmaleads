@@ -3,7 +3,7 @@
   "buildCommand": "npm --prefix apps/web run build",
   "outputDirectory": "apps/web/dist",
   "redirects": [{ "source": "/prospeccao", "destination": "/leads", "permanent": true }],
-  "rewrites": [{ "source": "/leads", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/leads", "destination": "/index.html" }, { "source": "/crm", "destination": "/index.html" }, { "source": "/config", "destination": "/index.html" }, { "source": "/relatorios", "destination": "/index.html" }],
   "functions": {
     "api/collector.mjs": {
       "includeFiles": "api/cobertura_nacional.json"

@@ -11,6 +11,7 @@ interface SidebarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   onOpenHelp: () => void;
+  onGoHome?: () => void;
   isOpenMobile?: boolean;
   onCloseMobile?: () => void;
 }
@@ -25,7 +26,7 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: ComponentType<{ size?: numbe
 const itemBase =
   "w-full flex items-center gap-3 px-4 h-11 rounded-xl text-sm font-medium transition-colors duration-200 select-none text-left";
 
-export function Sidebar({ activeTab, onSelectTab, onOpenHelp, isOpenMobile = false, onCloseMobile }: SidebarProps) {
+export function Sidebar({ activeTab, onSelectTab, onOpenHelp, onGoHome, isOpenMobile = false, onCloseMobile }: SidebarProps) {
   // Esc fecha o drawer no mobile
   useEffect(() => {
     if (!isOpenMobile) return;
@@ -39,7 +40,7 @@ export function Sidebar({ activeTab, onSelectTab, onOpenHelp, isOpenMobile = fal
   const content = (
     <div className="flex flex-col h-full p-5">
       <div className="flex items-center justify-between h-12">
-        <Logo size={38} />
+        <button type="button" aria-label="Ir para home" onClick={() => { onGoHome?.(); onCloseMobile?.(); }} className="text-left rounded-lg focus-visible:outline-2 focus-visible:outline-brand"><Logo size={38} /></button>
         {isOpenMobile && onCloseMobile && (
           <motion.button
             whileTap={motionGestures.tap}

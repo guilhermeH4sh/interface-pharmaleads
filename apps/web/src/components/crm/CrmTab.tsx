@@ -49,6 +49,7 @@ import type { LeadItem, LeadStatus } from "../../lib/mock-leads";
 
 interface CrmTabProps {
   leads: LeadItem[];
+  stageFilter?: string;
   availableLeads?: LeadItem[];
   searchCandidates?: (query: string, signal: AbortSignal) => Promise<LeadItem[]>;
   searchQuery?: string;
@@ -219,6 +220,7 @@ const KanbanColumn = memo(function KanbanColumn({
 
 export function CrmTab({
   leads,
+  stageFilter = "",
   availableLeads = [],
   searchCandidates,
   searchQuery = "",
@@ -340,13 +342,16 @@ export function CrmTab({
   // Filtra leads pela busca da Topbar quando preenchida
   const filteredLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return leads;
-    return leads.filter((l) =>
+    const selected = leads.filter(lead => stageFilter === "contato"
+      ? ["Em contato", "Respondido"].includes(lead.status)
+      : stageFilter === "Qualificado" ? lead.status === "Qualificado" : true);
+    if (!q) return selected;
+    return selected.filter((l) =>
       `${l.nome} ${l.cidade} ${l.uf} ${l.telefone} ${l.categoria || ""}`
         .toLowerCase()
         .includes(q)
     );
-  }, [leads, searchQuery]);
+  }, [leads, searchQuery, stageFilter]);
 
   const leadsById = useMemo(() => {
     const map = new Map<string, LeadItem>();

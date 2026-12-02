@@ -4,7 +4,7 @@ import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { AUTHORIZED_USER_ID, SESSION_KEY } from "./lib/backend";
 
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.history.replaceState(null, "", "/"); });
 afterEach(() => vi.unstubAllGlobals());
 const stored = () => localStorage.setItem(SESSION_KEY, JSON.stringify({ access_token: "test", refresh_token: "test", expires_at: Date.now() + 3600000 }));
 

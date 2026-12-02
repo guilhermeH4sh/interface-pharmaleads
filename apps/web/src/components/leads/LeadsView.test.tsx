@@ -171,7 +171,7 @@ test("ignora filtros geográficos antigos e exporta todas as páginas da UF apli
       isSupabaseAuthenticated onBatchAddToCrm={async () => []} />);
     const filters = screen.getByRole("region", { name: "Filtros dos leads" });
     await userEvent.click(within(filters).getByRole("button", { name: "Aplicar filtros" }));
-    expect(within(filters).getAllByRole("combobox")).toHaveLength(4);
+    expect(within(filters).getAllByRole("combobox")).toHaveLength(3);
     expect(within(filters).getByRole("combobox", { name: "UF" })).toHaveTextContent("PR");
     expect(screen.queryByText("Farmácia SP")).not.toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Resumo dos leads" })).getByText("24")).toBeInTheDocument();
@@ -186,4 +186,22 @@ test("ignora filtros geográficos antigos e exporta todas as páginas da UF apli
   } finally {
     exportCsv.mockRestore();
   }
+});
+
+
+test("ignora origem antiga e permite abrir todos os leads pelo indicador", async () => {
+  window.history.replaceState({}, "", "/leads?origem=Receita+Federal");
+  const openCrm = vi.fn();
+  render(<LeadsView searchQuery="" dataSourceMode="local" realLeads={leads}
+    onOpenCrm={openCrm} onBatchAddToCrm={async () => []} />);
+  expect(screen.queryByRole("combobox", { name: "Origem" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /Leads encontrados/ }));
+  expect(within(await screen.findByRole("table")).getByText("Farmácia Varejo")).toBeInTheDocument();
+  expect(new URLSearchParams(window.location.search).has("origem")).toBe(false);
+  await userEvent.click(screen.getByRole("button", { name: /Qualificados/ }));
+  expect(openCrm).toHaveBeenCalledWith("Qualificado");
+  await userEvent.click(screen.getByRole("button", { name: /Em contato/ }));
+  expect(openCrm).toHaveBeenCalledWith("contato");
+  await userEvent.click(screen.getByRole("button", { name: /Estados/ }));
+  expect(screen.getByRole("combobox", { name: "UF" })).toHaveAttribute("aria-expanded", "true");
 });

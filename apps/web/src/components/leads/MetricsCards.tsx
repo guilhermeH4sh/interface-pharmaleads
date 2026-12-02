@@ -7,9 +7,10 @@ import type { LeadSummary } from "../../lib/mock-leads";
 interface MetricsCardsProps {
   summary: Partial<Pick<LeadSummary, "totalLeads" | "qualificados" | "emContato" | "estados">>;
   isLoading?: boolean;
+  onSelect?: (metric: "totalLeads" | "qualificados" | "emContato" | "estados") => void;
 }
 
-export function MetricsCards({ summary, isLoading = false }: MetricsCardsProps) {
+export function MetricsCards({ summary, isLoading = false, onSelect }: MetricsCardsProps) {
   const cards: { label: string; value?: number; icon: LucideIcon; highlight?: boolean }[] = [
     { label: "Leads encontrados", value: summary.totalLeads, icon: Users, highlight: true },
     { label: "Qualificados", value: summary.qualificados, icon: CheckCircle },
@@ -19,8 +20,8 @@ export function MetricsCards({ summary, isLoading = false }: MetricsCardsProps) 
 
   return (
     <section aria-label="Resumo dos leads" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-      {cards.map(({ label, value, icon: Icon, highlight }) => (
-        <article key={label} className={cn(ui.cardInteractive, "p-5 flex items-center gap-4 group")}>
+      {cards.map(({ label, value, icon: Icon, highlight }, index) => (
+        <button type="button" key={label} onClick={() => onSelect?.((["totalLeads", "qualificados", "emContato", "estados"] as const)[index])} className={cn(ui.cardInteractive, "p-5 flex items-center gap-4 group text-left focus-visible:outline-2 focus-visible:outline-brand")}>
           {/* Ícone em círculo de 56px */}
           <div
             className={cn(
@@ -40,7 +41,7 @@ export function MetricsCards({ summary, isLoading = false }: MetricsCardsProps) 
             )}
             <p className="text-sm text-muted-foreground mt-0.5">{label}</p>
           </div>
-        </article>
+        </button>
       ))}
     </section>
   );

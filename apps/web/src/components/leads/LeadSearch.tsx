@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ESTABLISHMENTS, SOURCES, STATES } from "../../lib/prospect-options";
+import { ESTABLISHMENTS, STATES } from "../../lib/prospect-options";
 import { ui } from "../../lib/ui";
 import { cn } from "../../lib/utils";
 import { Modal } from "../ui/modal";
@@ -39,9 +39,6 @@ export function LeadSearch({ filters, hasSearched, modalOpen, closeModal, onSear
     <Modal open={modalOpen} onClose={() => { setDraft(undefined); closeModal(); }} title="Nova pesquisa">
       <form onSubmit={submit} className="space-y-4">
         {fields}
-        <Select label="Fonte dos dados" value={choice.origem}
-          options={[{ value: "Todas as origens", label: "Todas as fontes" }, ...SOURCES]}
-          onChange={origem => setDraft({ ...choice, origem })} />
         <button type="submit" disabled={disabled || !valid} className={cn(ui.btnBrand, "h-11 px-6")}>
           Pesquisar leads
         </button>

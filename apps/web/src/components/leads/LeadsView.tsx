@@ -11,7 +11,7 @@ import { downloadLeadPagesCsv, downloadLeadsCsv } from "../../lib/csv";
 import { ui } from "../../lib/ui";
 import { cn } from "../../lib/utils";
 import type { EmailAvailability } from "../../lib/email";
-import { ESTABLISHMENTS, SOURCES } from "../../lib/prospect-options";
+import { ESTABLISHMENTS } from "../../lib/prospect-options";
 import { getPreferences } from "../../lib/preferences";
 import { formatNumberBR } from "../../lib/formatters";
 import { whatsAppUrl, type WhatsAppVerification } from "../../lib/whatsapp";
@@ -55,6 +55,7 @@ interface LeadsViewProps {
   onMutateRealLeads?: () => void;
   onOpenConfig?: () => void;
   onCrmMembershipChange?: (leadId: string, included: boolean) => boolean | Promise<boolean> | void;
+  onOpenCrm?: (status: "Qualificado" | "contato") => void;
   onBatchAddToCrm: (leadIds: string[]) => Promise<string[]>;
 }
 
@@ -83,9 +84,10 @@ export function LeadsView({
   onOpenConfig,
   onCrmMembershipChange,
   onBatchAddToCrm,
+  onOpenCrm,
 }: LeadsViewProps) {
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searched, setSearched] = useState(false);
+  const [searched, setSearched] = useState(() => new URLSearchParams(window.location.search).get("buscar") === "1");
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [queryRetry, setQueryRetry] = useState(0);
   const [exportPeriod, setExportPeriod] = useState("7");
@@ -106,7 +108,7 @@ export function LeadsView({
     return () => window.removeEventListener("pharmaleads-preferences-change", update);
   }, []);
   const [selectedUF, setSelectedUF] = useState(getUrlParam("uf", ""));
-  const [selectedOrigem, setSelectedOrigem] = useState(getUrlParam("origem", "Todas as origens"));
+  const selectedOrigem = "Todas as origens";
   const [selectedSegmentos, setSelectedSegmentos] = useState<string[]>(() => {
     const validos = new Set(ESTABLISHMENTS.map(item => item.value));
     return [...new Set(getUrlParam("segmentos").split(",").filter(item => validos.has(item)))];
@@ -212,6 +214,7 @@ export function LeadsView({
   const updateUrl = useCallback(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams();
+    if (searched) params.set("buscar", "1");
     if (searchQuery.trim()) params.set("q", searchQuery.trim());
     if (currentPage > 1 && !isRemote) params.set("page", String(currentPage));
     if (selectedUF) params.set("uf", selectedUF);
@@ -223,6 +226,7 @@ export function LeadsView({
     const newUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
     window.history.replaceState({}, "", newUrl);
   }, [
+    searched,
     searchQuery,
     currentPage,
     selectedUF,
@@ -314,12 +318,6 @@ export function LeadsView({
     () => isRealMode && !isRemote ? [...new Set(realLeads.map(lead => lead.uf).filter(Boolean))].sort() : undefined,
     [isRealMode, isRemote, realLeads]
   );
-  const availableOrigins = useMemo(
-    () => isRemote ? SOURCES.map(source => source.value)
-      : isRealMode ? [...new Set(realLeads.map(lead => lead.origem))].sort() : undefined,
-    [isRealMode, isRemote, realLeads]
-  );
-
   const page = remotePage?.request === request ? remotePage : undefined;
   const localItems = realPagination?.items ?? mockLeads;
   const activeItems = !searched ? [] : isRemote ? page?.items ?? [] : localItems;
@@ -348,7 +346,6 @@ export function LeadsView({
     setSearched(true);
     setCursors([undefined]);
     setSelectedUF(filters.uf);
-    setSelectedOrigem(filters.origem);
     setSelectedSegmentos(filters.segmentos);
     setSelectedEmailAvailability(filters.emailAvailability);
     setSelectedWhatsappConfirmed(filters.whatsappConfirmed ?? false);
@@ -360,7 +357,6 @@ export function LeadsView({
     setSearchQuery("");
     setCursors([undefined]);
     setSelectedUF("");
-    setSelectedOrigem("Todas as origens");
     setSelectedSegmentos([]);
     setSelectedEmailAvailability("todos");
     setSelectedWhatsappConfirmed(false);
@@ -590,7 +586,22 @@ export function LeadsView({
       )}
 
       {/* 4. Quatro cards de métricas em linha */}
-      <MetricsCards summary={isRemote ? remoteMetrics ?? {} : activeSummary}
+      <MetricsCards onSelect={(metric) => {
+        if (metric === "qualificados" || metric === "emContato") {
+          onOpenCrm?.(metric === "qualificados" ? "Qualificado" : "contato");
+          return;
+        }
+        if (metric === "estados") {
+          window.history.replaceState(null, "", "/leads" + window.location.search);
+          document.getElementById("filtros-leads")?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+          document.getElementById("filtros-leads")?.querySelector<HTMLButtonElement>('[role="combobox"]')?.click();
+          return;
+        }
+        window.history.replaceState(null, "", "/leads?buscar=1");
+        handleResetFilters();
+        setSearched(true);
+        setCurrentPage(1);
+      }} summary={isRemote ? remoteMetrics ?? {} : activeSummary}
         isLoading={isRemote ? !remoteMetrics && !metricsError : activeLoading && !activeItems.length} />
       {metricsError && <p className="text-sm text-muted-foreground">{metricsError}{" "}
         <button type="button" className="underline" onClick={() => setQueryRetry(value => value + 1)}>Atualizar métricas</button>
@@ -614,14 +625,12 @@ export function LeadsView({
             selectedQuery={searchQuery}
             selectedUF={selectedUF}
             selectedStatus="Todos os status"
-            selectedOrigem={selectedOrigem}
             selectedSegmentos={selectedSegmentos}
             selectedEmailAvailability={selectedEmailAvailability}
             selectedWhatsappConfirmed={isRemote ? selectedWhatsappConfirmed : undefined}
             onApplyFilters={handleApplySideFilters}
             onResetFilters={handleResetFilters}
             availableUFs={availableUFs}
-            availableOrigins={availableOrigins}
             showStatusFilter={false}
           />
           <div className="flex flex-wrap items-center gap-3 empty:hidden mt-4">

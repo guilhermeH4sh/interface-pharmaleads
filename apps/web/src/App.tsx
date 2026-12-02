@@ -80,7 +80,34 @@ export function App() {
 
 export function PlatformDashboard({ initialSession, onSignOut }: { initialSession: SupabaseSession; onSignOut: () => void }) {
   const { theme, toggleTheme } = useTheme();
-  const [activeTab, setActiveTab] = useState<NavTab>("leads");
+  const tabFromPath = (): NavTab => {
+    const path = window.location.pathname.split("/")[1];
+    return ["crm", "config", "relatorios"].includes(path) ? path as NavTab : "leads";
+  };
+  const [activeTab, setActiveTab] = useState<NavTab>(tabFromPath);
+  const [crmFilter, setCrmFilter] = useState(() => new URLSearchParams(window.location.search).get("status") ?? "");
+  const [homeVersion, setHomeVersion] = useState(0);
+  const leadsUrl = useRef("/leads");
+  const navigate = (tab: NavTab, status = "", home = false) => {
+    if (activeTab === "leads") leadsUrl.current = "/leads" + window.location.search;
+    if (home) {
+      leadsUrl.current = "/leads";
+      setHomeVersion(version => version + 1);
+    }
+    const target = home ? "/" : tab === "leads" ? leadsUrl.current
+      : `/${tab}${status ? "?" + new URLSearchParams({ status }) : ""}`;
+    window.history.pushState(null, "", target);
+    setCrmFilter(status);
+    setActiveTab(tab);
+  };
+  useEffect(() => {
+    const restore = () => {
+      setActiveTab(tabFromPath());
+      setCrmFilter(new URLSearchParams(window.location.search).get("status") ?? "");
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   useEffect(() => {
     if (/^\/prospeccao\/?$/.test(window.location.pathname)) {
       window.history.replaceState(null, "", "/leads" + window.location.search + window.location.hash);
@@ -416,7 +443,8 @@ export function PlatformDashboard({ initialSession, onSignOut }: { initialSessio
       {/* 1. Sidebar Fixa à Esquerda (260px) + Drawer Mobile */}
       <Sidebar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={navigate}
+        onGoHome={() => navigate("leads", "", true)}
         onOpenHelp={() => setIsHelpOpen(true)}
         isOpenMobile={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
@@ -433,7 +461,7 @@ export function PlatformDashboard({ initialSession, onSignOut }: { initialSessio
           isSupabaseAuthenticated={Boolean(supabaseSession)}
           isLoadingData={isLoadingReal}
           onRefreshData={handleRefreshActiveData}
-          onOpenConfig={() => setActiveTab("config")}
+          onOpenConfig={() => navigate("config")}
           onSignOut={onSignOut}
           userEmail={supabaseSession?.email}
         />
@@ -442,6 +470,8 @@ export function PlatformDashboard({ initialSession, onSignOut }: { initialSessio
         <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-[1600px] w-full mx-auto safe-pb">
           {activeTab === "leads" && (
             <LeadsView
+              key={homeVersion}
+              onOpenCrm={(status) => navigate("crm", status)}
               searchQuery=""
               dataSourceMode={dataSourceMode}
               realLeads={leadsOutsideCrm}
@@ -454,7 +484,7 @@ export function PlatformDashboard({ initialSession, onSignOut }: { initialSessio
               realError={realError}
               isSupabaseAuthenticated={Boolean(supabaseSession)}
               onMutateRealLeads={() => setOverrideVersion((v) => v + 1)}
-              onOpenConfig={() => setActiveTab("config")}
+              onOpenConfig={() => navigate("config")}
               onCrmMembershipChange={handleCrmMembershipChange}
               onBatchAddToCrm={handleBatchAddToCrm}
             />
@@ -462,6 +492,7 @@ export function PlatformDashboard({ initialSession, onSignOut }: { initialSessio
 
           {activeTab === "crm" && (
             <CrmTab
+              stageFilter={crmFilter}
               leads={activeLeadsForCrm}
               availableLeads={realLeads}
               searchCandidates={dataSourceMode === "supabase" ? searchCrmCandidates : undefined}
