@@ -131,7 +131,7 @@ const KanbanColumn = memo(function KanbanColumn({
       aria-label={`Coluna ${col.title}`}
       className={cn(
         ui.card,
-        "p-4 flex flex-col min-h-[540px] transition-[border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+        "p-4 flex flex-col min-h-[280px] md:min-h-[540px] transition-[border-color,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
         isOverThis &&
           "border-primary/60 bg-primary-soft/25"
       )}
@@ -163,7 +163,7 @@ const KanbanColumn = memo(function KanbanColumn({
         items={visibleLeads.map((l) => l.id)}
         strategy={verticalListSortingStrategy}
       >
-        <div className="flex flex-col gap-3 flex-1 overflow-y-auto overflow-x-hidden max-h-[650px] pr-1">
+        <div className="flex flex-col gap-3 flex-1 md:overflow-y-auto overflow-x-hidden md:max-h-[650px] pr-1">
           {colLeads.length === 0 ? (
             <motion.div
               initial={reducedMotion ? false : { opacity: 0, scale: 0.96 }}

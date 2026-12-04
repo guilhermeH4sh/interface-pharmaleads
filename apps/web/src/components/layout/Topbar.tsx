@@ -92,7 +92,7 @@ export function Topbar({
   };
 
   return (
-    <header className="h-[72px] sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur-md px-4 md:px-8 flex items-center justify-between gap-3">
+    <header className="h-[72px] sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur-md px-3 sm:px-4 md:px-8 flex items-center justify-between gap-2 sm:gap-3">
       <div className="flex items-center gap-3 min-w-0">
         <button
           onClick={onToggleMobileMenu}
@@ -178,7 +178,7 @@ export function Topbar({
                 exit="exit"
                 className={cn(
                   ui.menu,
-                  "absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] p-4 z-50 origin-top-right"
+                  "fixed left-3 right-3 top-[64px] sm:absolute sm:left-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-80 p-4 z-50 origin-top-right"
                 )}
               >
                 <div className="flex items-center justify-between pb-3 border-b border-border">
@@ -239,7 +239,7 @@ export function Topbar({
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className={cn(ui.menu, "absolute right-0 mt-2 w-60 z-50 origin-top-right")}
+                className={cn(ui.menu, "absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] z-50 origin-top-right")}
               >
                 <div className="px-3 py-2.5 border-b border-border mb-1">
                   <p className="font-semibold text-sm text-foreground break-all">{userEmail || "Minha conta"}</p>

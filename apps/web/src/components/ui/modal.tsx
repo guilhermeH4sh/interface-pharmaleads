@@ -82,11 +82,11 @@ export function Modal({
               size === "lg" ? "sm:max-w-2xl" : "sm:max-w-lg"
             )}
           >
-            <header className="flex items-start justify-between gap-4 px-6 pt-6 pb-4 border-b border-border">
+            <header className="flex items-start justify-between gap-3 px-4 sm:px-6 pt-4 sm:pt-6 pb-4 shrink-0 border-b border-border">
               <div className="flex items-start gap-3 min-w-0">
                 {icon && <div className={ui.iconBadge}>{icon}</div>}
                 <div className="min-w-0">
-                  <h2 id={titleId} className="text-lg font-bold tracking-tight text-foreground">
+                  <h2 id={titleId} className="text-lg font-bold tracking-tight text-foreground break-words">
                     {title}
                   </h2>
                   {description && (
@@ -100,16 +100,16 @@ export function Modal({
                 whileTap={motionGestures.tap}
                 onClick={onClose}
                 aria-label="Fechar"
-                className={cn(ui.btnGhost, "w-10 h-10 shrink-0")}
+                className={cn(ui.btnGhost, "w-11 h-11 shrink-0")}
               >
                 <X size={18} />
               </motion.button>
             </header>
 
-            <div className="px-6 py-5 overflow-y-auto">{children}</div>
+            <div className="min-h-0 px-4 sm:px-6 py-4 sm:py-5 overflow-y-auto overscroll-contain">{children}</div>
 
             {footer && (
-              <footer className="px-6 py-4 border-t border-border flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 safe-pb sm:pb-4">
+              <footer className="shrink-0 px-4 sm:px-6 py-4 border-t border-border flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 safe-pb sm:pb-4">
                 {footer}
               </footer>
             )}

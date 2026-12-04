@@ -510,7 +510,7 @@ export function LeadsView({
   return (
     <div className="space-y-6">
       {/* 3. Cabeçalho da página: h1, subtítulo e botão "+ Nova Prospecção" */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className={ui.pageTitle}>Leads – Farmácias</h1>
           <p className={ui.pageSubtitle}>
@@ -518,19 +518,19 @@ export function LeadsView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
           <Select
             ariaLabel="Período para exportação"
             value={exportPeriod}
             onChange={setExportPeriod}
             options={EXPORT_PERIOD_OPTIONS}
             align="right"
-            triggerClassName="h-12 w-44 rounded-xl text-sm"
+            triggerClassName="h-12 w-full sm:w-44 rounded-xl text-sm"
           />
           <button type="button" onClick={() => void handleExportByPeriod()} disabled={!searched || Boolean(operation) || (isRemote ? activeLoading || Boolean(page?.error) : !getLeadsForExportPeriod().length)} className={cn(ui.btnSecondary, "h-12 px-4 text-sm shrink-0")}>
             <Download size={17} /><span>Exportar</span>
           </button>
-          <button onClick={() => setSearchOpen(true)} disabled={Boolean(operation)} className={cn(ui.btnBrand, "h-12 px-6 sm:px-8 text-sm sm:text-base shrink-0")}>
+          <button onClick={() => setSearchOpen(true)} disabled={Boolean(operation)} className={cn(ui.btnBrand, "col-span-2 h-12 px-6 sm:px-8 text-sm sm:text-base shrink-0")}>
             <Plus size={18} strokeWidth={2.5} /><span>Nova pesquisa</span>
           </button>
         </div>

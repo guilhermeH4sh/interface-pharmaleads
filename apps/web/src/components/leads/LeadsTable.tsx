@@ -256,13 +256,13 @@ export function LeadsTable({
                       className={cn(ui.checkbox, "mt-1")}
                     />
                     <div className="flex-1 min-w-0">
-                      <h3 className="font-bold text-foreground truncate">{row.nome}</h3>
+                      <h3 className="font-bold text-foreground break-words">{row.nome}</h3>
                       <p className="text-sm text-muted-foreground mt-0.5">{row.cidade} / {row.uf}</p>
                       <p className="text-sm text-foreground tabular-nums mt-0.5">{formatPhone(row.telefone)}</p>
                       {!row.whatsappLink && <p className="text-xs text-muted-foreground mt-0.5">
                         {row.whatsappVerificacao?.estado === "indisponivel" ? "WhatsApp indisponível" : "WhatsApp não confirmado"}
                       </p>}
-                      <p className="text-sm text-muted-foreground mt-0.5 truncate">
+                      <p className="text-sm text-muted-foreground mt-0.5 break-all">
                         E-mail: {primaryEmail ? <a href={`mailto:${primaryEmail}`} className="text-brand hover:underline">{primaryEmail}</a> : "—"}
                       </p>
                     </div>
@@ -307,7 +307,7 @@ export function LeadsTable({
             onClick={() => onPageChange(currentPage - 1)}
             disabled={currentPage <= 1 || isLoading}
             aria-label="Página anterior"
-            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:text-foreground hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="w-11 h-11 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:text-foreground hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             <ChevronLeft size={16} />
           </button>
@@ -322,7 +322,7 @@ export function LeadsTable({
                 aria-label={`Página ${p}`}
                 aria-current={p === currentPage ? "page" : undefined}
                 className={cn(
-                  "min-w-9 h-9 px-2 rounded-lg text-sm font-semibold tabular-nums transition-colors",
+                  "min-w-11 h-11 px-2 rounded-lg text-sm font-semibold tabular-nums transition-colors",
                   p === currentPage
                     ? "bg-primary text-primary-foreground"
                     : "border border-border bg-card hover:text-foreground hover:border-primary/40",
@@ -338,7 +338,7 @@ export function LeadsTable({
             onClick={() => onPageChange(currentPage + 1)}
             disabled={isLoading || (cursorNavigation ? !cursorNavigation.hasNext : currentPage >= totalPages)}
             aria-label="Próxima página"
-            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:text-foreground hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="w-11 h-11 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:text-foreground hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             <ChevronRight size={16} />
           </button>
