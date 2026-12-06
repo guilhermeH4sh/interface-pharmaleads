@@ -117,8 +117,9 @@ export function LeadsView({
     const value = getUrlParam("email", "todos");
     return value === "com" || value === "sem" ? value : "todos";
   });
-  const [selectedWhatsappConfirmed, setSelectedWhatsappConfirmed] = useState(() => getUrlParam("whatsapp") === "confirmado");
-  const [selectedWhatsappPublished, setSelectedWhatsappPublished] = useState(() => getUrlParam("whatsapp_site") === "1");
+  const [selectedWhatsappConfirmed, setSelectedWhatsappConfirmed] = useState(() =>
+    getUrlParam("whatsapp") === "confirmado" || getUrlParam("whatsapp_site") === "1"
+  );
 
   // Estados do modo Mock
   const [mockLeads, setMockLeads] = useState<LeadItem[]>([]);
@@ -136,11 +137,10 @@ export function LeadsView({
   const filters = useMemo(() => ({
     uf: selectedUF, origem: selectedOrigem, segmentos: selectedSegmentos,
     emailAvailability: selectedEmailAvailability, whatsappConfirmed: isRemote && selectedWhatsappConfirmed,
-    whatsappPublished: isRemote && selectedWhatsappPublished,
     query: searchQuery, includeCrm: true,
-  }), [selectedUF, selectedOrigem, selectedSegmentos, selectedEmailAvailability, selectedWhatsappConfirmed, selectedWhatsappPublished, isRemote, searchQuery]);
+  }), [selectedUF, selectedOrigem, selectedSegmentos, selectedEmailAvailability, selectedWhatsappConfirmed, isRemote, searchQuery]);
   const hasLeadFilters = Boolean(searchQuery.trim() || selectedUF || selectedSegmentos.length)
-    || selectedOrigem !== "Todas as origens" || selectedEmailAvailability !== "todos" || filters.whatsappConfirmed || filters.whatsappPublished;
+    || selectedOrigem !== "Todas as origens" || selectedEmailAvailability !== "todos" || filters.whatsappConfirmed;
   const showFullResults = searched;
   const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
   const cursor = cursors[currentPage - 1];
@@ -224,7 +224,6 @@ export function LeadsView({
     if (selectedSegmentos.length) params.set("segmentos", selectedSegmentos.join(","));
     if (selectedEmailAvailability !== "todos") params.set("email", selectedEmailAvailability);
     if (selectedWhatsappConfirmed) params.set("whatsapp", "confirmado");
-    if (selectedWhatsappPublished) params.set("whatsapp_site", "1");
 
     const newUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
     window.history.replaceState({}, "", newUrl);
@@ -237,7 +236,6 @@ export function LeadsView({
     selectedSegmentos,
     selectedEmailAvailability,
     selectedWhatsappConfirmed,
-    selectedWhatsappPublished,
     isRemote,
   ]);
 
@@ -353,7 +351,6 @@ export function LeadsView({
     setSelectedSegmentos(filters.segmentos);
     setSelectedEmailAvailability(filters.emailAvailability);
     setSelectedWhatsappConfirmed(filters.whatsappConfirmed ?? false);
-    setSelectedWhatsappPublished(filters.whatsappPublished ?? false);
     setCurrentPage(1);
     clearSelection();
   };
@@ -365,7 +362,6 @@ export function LeadsView({
     setSelectedSegmentos([]);
     setSelectedEmailAvailability("todos");
     setSelectedWhatsappConfirmed(false);
-    setSelectedWhatsappPublished(false);
     setCurrentPage(1);
     setSearched(false);
     clearSelection();
@@ -374,7 +370,7 @@ export function LeadsView({
   const handleSearch = (search: { uf: string; origem: string; segmentos: string[] }) => {
     setSearched(true);
     handleApplySideFilters({ ...search, statusSelect: "Todos os status", emailAvailability: selectedEmailAvailability,
-      whatsappConfirmed: selectedWhatsappConfirmed, whatsappPublished: selectedWhatsappPublished });
+      whatsappConfirmed: selectedWhatsappConfirmed });
   };
 
   const verifyWhatsApp = async (id: string, verification: WhatsAppVerification) => {
@@ -627,14 +623,13 @@ export function LeadsView({
       <div className={cn(ui.cardInteractive, "w-full flex flex-col")}>
         <fieldset disabled={Boolean(operation)} className="min-w-0 p-4 md:p-6 border-b border-border">
           <FiltersSidebar
-            key={`${searchQuery}|${selectedUF}|${selectedOrigem}|${selectedSegmentos.join(",")}|${selectedEmailAvailability}|${selectedWhatsappConfirmed}|${selectedWhatsappPublished}`}
+            key={`${searchQuery}|${selectedUF}|${selectedOrigem}|${selectedSegmentos.join(",")}|${selectedEmailAvailability}|${selectedWhatsappConfirmed}`}
             selectedQuery={searchQuery}
             selectedUF={selectedUF}
             selectedStatus="Todos os status"
             selectedSegmentos={selectedSegmentos}
             selectedEmailAvailability={selectedEmailAvailability}
             selectedWhatsappConfirmed={isRemote ? selectedWhatsappConfirmed : undefined}
-            selectedWhatsappPublished={isRemote ? selectedWhatsappPublished : undefined}
             onApplyFilters={handleApplySideFilters}
             onResetFilters={handleResetFilters}
             availableUFs={availableUFs}

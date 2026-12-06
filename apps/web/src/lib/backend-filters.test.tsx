@@ -95,44 +95,27 @@ test("só a confirmação libera o link de WhatsApp e usa o número verificado",
   expect(items[0].whatsappPublicado).toBe("5512999990000");
 });
 
-test("consulta primeiro as verificações e aplica UF e e-mail apenas às chaves confirmadas", async () => {
+test("unifica WhatsApp confirmado pela API e publicado no site em um único filtro", async () => {
   const verification = { numero: "5512999990000", estado: "confirmado", verificado_em: "2026-11-22T12:00:00Z" };
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    const query = new URL(url).searchParams;
-    expect(init?.method).not.toBe("HEAD");
-    if (query.has("whatsapp_verificacao")) {
-      expect(query.has("uf_prospeccao")).toBe(false);
-      expect(query.get("order")).toBe("whatsapp_verificacao->>estado.asc,chave.asc");
-      return new Response(JSON.stringify([
-        { chave: "a", whatsapp_verificacao: verification },
-        { chave: "b", whatsapp_verificacao: { ...verification, estado: "indisponivel" } },
-      ]));
-    }
-    expect(query.get("chave")).toBe('in.("a")');
-    expect(query.get("uf_prospeccao")).toBe("eq.SP");
-    expect(query.get("emails")).toBe("like.*@*.*");
-    return new Response(JSON.stringify([{ chave: "a", nome: "Farmácia", emails: "farmacia@example.org",
-      whatsapp_verificacao: verification }]));
-  }));
-  const session = { access_token: "test", refresh_token: "test", expires_at: Date.now() + 3600000 };
-  const filters = { uf: "SP", emailAvailability: "com" as const, origem: "", segmentos: [], query: "", whatsappConfirmed: true };
-  expect((await readRemoteLeads(session, filters, { limit: 10 })).ids).toEqual(["a"]);
-  expect(await countRemoteLeads(session, filters, new AbortController().signal)).toBe(1);
-});
-
-test("filtra leads com WhatsApp publicado no site via JSON path", async () => {
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
     const query = new URL(url).searchParams;
-    expect(query.get("dados_brutos->enriquecimento_site->>whatsapp_link")).toBe("like.https://*");
-    return new Response(init?.method === "HEAD" ? null : JSON.stringify([]), {
-      headers: init?.method === "HEAD" ? { "content-range": "0-0/0" } : undefined,
-    });
+    expect(query.get("uf_prospeccao")).toBe("eq.SP");
+    expect(query.get("emails")).toBe("like.*@*.*");
+    expect(query.getAll("and")).toContain(
+      "(or(whatsapp_verificacao->>estado.eq.confirmado,dados_brutos->enriquecimento_site->>whatsapp_link.like.https://*))"
+    );
+    return new Response(
+      init?.method === "HEAD"
+        ? null
+        : JSON.stringify([{ chave: "a", nome: "Farmácia", emails: "farmacia@example.org", whatsapp_verificacao: verification }]),
+      { headers: init?.method === "HEAD" ? { "content-range": "0-0/2" } : undefined },
+    );
   });
   vi.stubGlobal("fetch", fetcher);
   const session = { access_token: "test", refresh_token: "test", expires_at: Date.now() + 3600000 };
-  const filters = { uf: "", emailAvailability: "todos" as const, origem: "", segmentos: [], query: "", whatsappPublished: true };
-  await readRemoteLeads(session, filters, { limit: 10 });
-  await countRemoteLeads(session, filters, new AbortController().signal);
+  const filters = { uf: "SP", emailAvailability: "com" as const, origem: "", segmentos: [], query: "", whatsappConfirmed: true };
+  expect((await readRemoteLeads(session, filters, { limit: 10 })).ids).toEqual(["a"]);
+  expect(await countRemoteLeads(session, filters, new AbortController().signal)).toBe(2);
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 

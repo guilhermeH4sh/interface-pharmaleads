@@ -16,7 +16,6 @@ export interface SideFilters {
   segmentos: string[];
   emailAvailability: EmailAvailability;
   whatsappConfirmed?: boolean;
-  whatsappPublished?: boolean;
 }
 
 interface FiltersSidebarProps {
@@ -26,7 +25,6 @@ interface FiltersSidebarProps {
   selectedSegmentos: string[];
   selectedEmailAvailability: EmailAvailability;
   selectedWhatsappConfirmed?: boolean;
-  selectedWhatsappPublished?: boolean;
   onApplyFilters: (filters: SideFilters) => void;
   onResetFilters: () => void;
   availableUFs?: string[];
@@ -49,7 +47,6 @@ export function FiltersSidebar({
   selectedSegmentos,
   selectedEmailAvailability,
   selectedWhatsappConfirmed,
-  selectedWhatsappPublished,
   onApplyFilters,
   onResetFilters,
   availableUFs,
@@ -63,7 +60,6 @@ export function FiltersSidebar({
   const [segmentos, setSegmentos] = useState(selectedSegmentos);
   const [emailAvailability, setEmailAvailability] = useState<EmailAvailability>(selectedEmailAvailability);
   const [whatsappConfirmed, setWhatsappConfirmed] = useState(selectedWhatsappConfirmed ?? false);
-  const [whatsappPublished, setWhatsappPublished] = useState(selectedWhatsappPublished ?? false);
 
   const ufOptions = useMemo(
     () => [{ value: "", label: "Todas as UFs" }, ...(availableUFs ?? getUFs()).map((item) => ({ value: item, label: item }))],
@@ -80,7 +76,6 @@ export function FiltersSidebar({
     setSegmentos([]);
     setEmailAvailability("todos");
     setWhatsappConfirmed(false);
-    setWhatsappPublished(false);
     onResetFilters();
   };
 
@@ -99,7 +94,7 @@ export function FiltersSidebar({
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 items-end"
         onSubmit={(event) => {
           event.preventDefault();
-          onApplyFilters({ query: query.trim(), uf, statusSelect: showStatusFilter ? status : STATUS_ALL, origem: ORIGEM_ALL, segmentos, emailAvailability, whatsappConfirmed, whatsappPublished });
+          onApplyFilters({ query: query.trim(), uf, statusSelect: showStatusFilter ? status : STATUS_ALL, origem: ORIGEM_ALL, segmentos, emailAvailability, whatsappConfirmed });
         }}
       >
         {selectedQuery !== undefined && <label className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-3 text-sm text-muted-foreground" htmlFor={`${id}-query`}>
@@ -154,10 +149,6 @@ export function FiltersSidebar({
           {selectedWhatsappConfirmed !== undefined && <label className="flex items-center gap-2 text-sm text-foreground">
             <input type="checkbox" className={ui.checkbox} checked={whatsappConfirmed}
               onChange={event => setWhatsappConfirmed(event.target.checked)} /> Só WhatsApp confirmado
-          </label>}
-          {selectedWhatsappPublished !== undefined && <label className="flex items-center gap-2 text-sm text-foreground">
-            <input type="checkbox" className={ui.checkbox} checked={whatsappPublished}
-              onChange={event => setWhatsappPublished(event.target.checked)} /> WhatsApp no site
           </label>}
         </div>
       </form>
