@@ -120,6 +120,22 @@ test("consulta primeiro as verificações e aplica UF e e-mail apenas às chaves
   expect(await countRemoteLeads(session, filters, new AbortController().signal)).toBe(1);
 });
 
+test("filtra leads com WhatsApp publicado no site via JSON path", async () => {
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    const query = new URL(url).searchParams;
+    expect(query.get("dados_brutos->enriquecimento_site->>whatsapp_link")).toBe("like.https://*");
+    return new Response(init?.method === "HEAD" ? null : JSON.stringify([]), {
+      headers: init?.method === "HEAD" ? { "content-range": "0-0/0" } : undefined,
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const session = { access_token: "test", refresh_token: "test", expires_at: Date.now() + 3600000 };
+  const filters = { uf: "", emailAvailability: "todos" as const, origem: "", segmentos: [], query: "", whatsappPublished: true };
+  await readRemoteLeads(session, filters, { limit: 10 });
+  await countRemoteLeads(session, filters, new AbortController().signal);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
 test("pagina por chave sem repetir linhas quando novas coletas alteram a base", async () => {
   const first = Array.from({ length: 500 }, (_, index) => ({ chave: String(index).padStart(4, "0"), nome: "Farmácia" }));
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {

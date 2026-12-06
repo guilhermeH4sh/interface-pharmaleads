@@ -192,14 +192,28 @@ export function LeadsTable({
                           target="_blank"
                           rel="noreferrer"
                           aria-label={`Abrir WhatsApp de ${row.nome}`}
-                          title="WhatsApp confirmado manualmente"
+                          title="WhatsApp confirmado"
                           className="w-7 h-7 inline-flex items-center justify-center rounded-md text-brand hover:bg-primary-soft transition-colors"
+                        >
+                          <WhatsAppIcon />
+                        </a>}
+                        {!row.whatsappLink && row.whatsappPublicado && <a
+                          href={`https://wa.me/${row.whatsappPublicado}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Abrir WhatsApp publicado no site de ${row.nome}`}
+                          title="WhatsApp publicado no site"
+                          className="w-7 h-7 inline-flex items-center justify-center rounded-md text-brand/80 hover:bg-primary-soft transition-colors"
                         >
                           <WhatsAppIcon />
                         </a>}
                       </div>
                       {!row.whatsappLink && <span className="text-[11px] text-muted-foreground">
-                        {row.whatsappVerificacao?.estado === "indisponivel" ? "WhatsApp indisponível" : "WhatsApp não confirmado"}
+                        {row.whatsappPublicado
+                          ? "WhatsApp no site"
+                          : row.whatsappVerificacao?.estado === "indisponivel"
+                            ? "WhatsApp indisponível"
+                            : "WhatsApp não confirmado"}
                       </span>}
                     </td>
                     <td className="py-3.5 px-3 text-muted-foreground max-w-[190px]">
@@ -260,21 +274,25 @@ export function LeadsTable({
                       <p className="text-sm text-muted-foreground mt-0.5">{row.cidade} / {row.uf}</p>
                       <p className="text-sm text-foreground tabular-nums mt-0.5">{formatPhone(row.telefone)}</p>
                       {!row.whatsappLink && <p className="text-xs text-muted-foreground mt-0.5">
-                        {row.whatsappVerificacao?.estado === "indisponivel" ? "WhatsApp indisponível" : "WhatsApp não confirmado"}
+                        {row.whatsappPublicado
+                          ? "WhatsApp no site"
+                          : row.whatsappVerificacao?.estado === "indisponivel"
+                            ? "WhatsApp indisponível"
+                            : "WhatsApp não confirmado"}
                       </p>}
                       <p className="text-sm text-muted-foreground mt-0.5 break-all">
                         E-mail: {primaryEmail ? <a href={`mailto:${primaryEmail}`} className="text-brand hover:underline">{primaryEmail}</a> : "—"}
                       </p>
                     </div>
                   </div>
-                  <div className={cn("mt-3 grid gap-2", row.whatsappLink ? "grid-cols-[1fr_1fr_auto]" : "grid-cols-[1fr_auto]")}>
-                    {row.whatsappLink && <a
-                      href={row.whatsappLink}
+                  <div className={cn("mt-3 grid gap-2", (row.whatsappLink || row.whatsappPublicado) ? "grid-cols-[1fr_1fr_auto]" : "grid-cols-[1fr_auto]")}>
+                    {(row.whatsappLink || row.whatsappPublicado) && <a
+                      href={row.whatsappLink ?? `https://wa.me/${row.whatsappPublicado}`}
                       target="_blank"
                       rel="noreferrer"
                       className={cn(ui.btnSecondary, "h-11 text-sm")}
                     >
-                      <WhatsAppIcon /> WhatsApp
+                      <WhatsAppIcon /> {row.whatsappLink ? "WhatsApp" : "WhatsApp (site)"}
                     </a>}
                     <button onClick={() => onViewDetails(row)} className={cn(ui.btnSecondary, "h-11 text-sm")}>
                       <Eye size={16} /> Detalhes

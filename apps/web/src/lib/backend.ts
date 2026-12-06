@@ -343,6 +343,7 @@ export interface RemoteLeadFilters {
   segmentos: string[];
   emailAvailability: "todos" | "com" | "sem";
   whatsappConfirmed?: boolean;
+  whatsappPublished?: boolean;
   query: string;
   includeCrm?: boolean;
 }
@@ -418,6 +419,7 @@ function applyRemoteLeadFilters(query: URLSearchParams, filters: RemoteLeadFilte
   if (filters.segmentos.length) query.set("segmento", `in.(${filters.segmentos.map(restValue).join(",")})`);
   if (filters.emailAvailability === "com") query.set("emails", "like.*@*.*");
   if (filters.emailAvailability === "sem") query.set("emails", "eq.");
+  if (filters.whatsappPublished) query.set("dados_brutos->enriquecimento_site->>whatsapp_link", "like.https://*");
   const term = filters.query.trim();
   if (term) {
     const pattern = term.replace(/[\\%_]/g, "\\$&");
