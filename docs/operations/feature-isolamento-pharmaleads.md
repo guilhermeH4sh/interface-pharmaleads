@@ -90,6 +90,5 @@ pela conexão e, isoladamente, não elimina DNS rebinding. Um controle de saída
 rede é necessário para uma garantia forte contra acesso a redes privadas. Os
 testes de política não substituem teste de navegador e rede em produção.
 
-Não há autorização para alterar Luna Backend, Luna_Whatsapp, SaaS-CentrusAI ou
-qualquer recurso de outro projeto. Não executar migrações históricas para ativar
+Não há autorização para alterar qualquer projeto, banco ou recurso externo ao PharmaLeads. Não executar migrações históricas para ativar
 esta feature, não reiniciar recursos externos e não compartilhar novas chaves.

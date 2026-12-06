@@ -3,7 +3,7 @@
 ## Isolamento absoluto
 
 - Alterar APENAS o PharmaLeads, neste repositório: `guilhermeH4sh/interface-pharmaleads`.
-- É proibido alterar, publicar, reiniciar, suspender, disparar tarefas ou modificar configurações de qualquer outro projeto, banco ou instância do Render, incluindo Luna Backend, Luna_Whatsapp e SaaS-CentrusAI.
+- É proibido alterar, publicar, reiniciar, suspender, disparar tarefas ou modificar configurações de qualquer outro projeto, banco ou instância do Render fora do PharmaLeads.
 - O único banco autorizado é o projeto Supabase `zofekhywrxlgziqcfeml` (PharmaLeads).
 - O serviço Render autorizado é `srv-dbpeenom7kps73amrt80` (pharmaleads-collector), com jobs derivados exclusivamente dele.
 - O cron autorizado é `crn-dbt381psrm7s73a3lk1g`; seu vínculo com o ambiente PharmaLeads `evm-dc79ou7lot8c7390dovg` foi confirmado. Revalidar esse vínculo antes de operações remotas.
