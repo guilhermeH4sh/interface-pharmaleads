@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import unittest
@@ -131,6 +132,14 @@ class TestTransporte(unittest.TestCase):
         self.assertIn('401', str(resultado.exception))
         self.assertNotIn('sb_secret_fake', str(resultado.exception))
         self.assertNotIn('dados privados', str(resultado.exception))
+
+    def test_repete_requisicao_em_incomplete_read(self):
+        self.cliente.opener.open.side_effect = [
+            http.client.IncompleteRead(b'parcial'),
+            io.BytesIO(b'[{"chave":"ok"}]'),
+        ]
+        self.assertEqual(self.cliente._requisicao(), [{'chave': 'ok'}])
+        self.assertEqual(self.cliente.opener.open.call_count, 2)
 
     def test_chave_publica_e_url_insegura_sao_rejeitadas(self):
         with self.assertRaises(ErroPharmaLeads):

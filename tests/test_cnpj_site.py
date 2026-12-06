@@ -28,3 +28,9 @@ class TestCnpjSite(unittest.TestCase):
         self.assertEqual(res[0].emails, ('sac@farmaciareal.com.br',))
         self.assertEqual(res[0].whatsapp_link, 'https://wa.me/5541999998888')
         self.assertEqual(res[0].cnpj, '11222333000181')
+
+    def test_extrai_whatsapp_direto_do_campo_site_sem_navegador(self):
+        from pharmaleads.enriquecedor import enriquecer_sites
+        res = enriquecer_sites([{'chave': 'k2', 'site': 'https://wa.me/5511988887777'}])
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0].whatsapp_link, 'https://wa.me/5511988887777')

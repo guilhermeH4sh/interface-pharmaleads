@@ -176,7 +176,16 @@ class Banco:
                     normalizado,celular=analisar_telefone(telefone); status=pegar(linha,'status')
                     brutos = dados_maps(linha)
                     whatsapp_publicado = ''
-                    if site and site == ant.get('site'):
+                    if site:
+                        from .enriquecedor import whatsapp_do_site
+                        direto = whatsapp_do_site(site)
+                        if direto:
+                            whatsapp_publicado = direto
+                            brutos['enriquecimento_site'] = {
+                                'emails': [], 'whatsapp_link': direto,
+                                'redes_sociais': {}, 'verificado_em': agora,
+                            }
+                    if not whatsapp_publicado and site and site == ant.get('site'):
                         try:
                             anteriores = json.loads(ant.get('dados_brutos') or '{}')
                         except (TypeError, ValueError):

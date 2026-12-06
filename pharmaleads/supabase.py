@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os
 import time
@@ -125,7 +126,7 @@ class Supabase:
                     continue
                 # Respostas do servidor podem conter dados privados. Só exibe o status.
                 raise ErroPharmaLeads(f'Supabase respondeu HTTP {erro.code}. Confira a chave/JWT e as permissões RLS de pharmaleads; o CSV foi preservado.') from None
-            except (URLError, TimeoutError, OSError, ValueError):
+            except (URLError, TimeoutError, OSError, ValueError, http.client.HTTPException):
                 if tentativa < 2:
                     time.sleep(2 ** tentativa)
                     continue
