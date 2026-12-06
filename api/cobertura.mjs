@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 const plano = JSON.parse(readFileSync(fileURLToPath(new URL('./cobertura_nacional.json', import.meta.url)), 'utf8'));
 const LIMITE_BUSCAS_NACIONAL = 8;
-const MAX_RODADAS_NACIONAL = 20;
+const MAX_RODADAS_NACIONAL = 200;
 
 export const CAPITAIS = plano.capitais;
 export const INTERIOR = plano.interior;
@@ -33,7 +33,7 @@ export function entradaNacional(body, termos) {
     locais: locais.join('\n'),
     segmentos: segmentos.join(','),
     profundidade: String(profundidade),
-    emails: 'true',
+    emails: body.emails === true || body.emails === 'true' ? 'true' : 'false',
     // A coleta nacional prioriza o Gosom. A visita extra a cada site via
     // Playwright é mais lenta e pode aumentar bastante o consumo de memória.
     enriquecer_sites: 'false',

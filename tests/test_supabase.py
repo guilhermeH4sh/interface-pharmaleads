@@ -22,6 +22,37 @@ class TestTransporte(unittest.TestCase):
         self.assertEqual([parse_qs(urlsplit(c.args[0].full_url).query)['offset'][0]
                           for c in chamadas], ['0', '1', '2'])
 
+    def test_listar_chave_avanca_cursor_sem_offset(self):
+        paginas = [[{'chave': 'a'}, {'chave': 'b'}], [{'chave': 'c'}], []]
+        self.cliente.opener.open.side_effect = [io.BytesIO(json.dumps(p).encode()) for p in paginas]
+        lidos = list(self.cliente.listar_chave(colunas='chave'))
+        self.assertEqual([r['chave'] for r in lidos], ['a', 'b', 'c'])
+        chamadas = self.cliente.opener.open.call_args_list
+        queries = [parse_qs(urlsplit(c.args[0].full_url).query) for c in chamadas]
+        self.assertNotIn('offset', queries[0])
+        self.assertEqual(queries[1]['chave'], ['gt.b'])
+        self.assertEqual(queries[2]['chave'], ['gt.c'])
+
+    def test_salvar_fatia_consulta_de_existentes_em_blocos_de_40(self):
+        registros = [{'chave': f'k-{i:02d}', 'nome': f'F {i}', 'dados_brutos': {}} for i in range(45)]
+        self.cliente.opener.open.side_effect = [
+            io.BytesIO(b'[]'),
+            io.BytesIO(b'[]'),
+            io.BytesIO(json.dumps([{'chave': r['chave']} for r in registros]).encode()),
+            io.BytesIO(b''),
+        ]
+        self.assertEqual(self.cliente.salvar(registros), 45)
+        chamadas = self.cliente.opener.open.call_args_list
+        self.assertEqual(chamadas[0].args[0].method, 'GET')
+        self.assertEqual(chamadas[1].args[0].method, 'GET')
+        q1 = parse_qs(urlsplit(chamadas[0].args[0].full_url).query)['chave'][0]
+        q2 = parse_qs(urlsplit(chamadas[1].args[0].full_url).query)['chave'][0]
+        self.assertIn('"k-00"', q1)
+        self.assertIn('"k-39"', q1)
+        self.assertNotIn('"k-40"', q1)
+        self.assertIn('"k-40"', q2)
+        self.assertIn('"k-44"', q2)
+
     def test_upsert_restrito_a_tabela_com_chave_e_json(self):
         self.cliente.opener.open.side_effect = [io.BytesIO(b'[]'), io.BytesIO(b'[{"chave":"1"}]'), io.BytesIO(b'')]
         self.cliente.adicionar_emails = Mock(return_value=True)

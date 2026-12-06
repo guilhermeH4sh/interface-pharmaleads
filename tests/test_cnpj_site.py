@@ -12,3 +12,19 @@ class TestCnpjSite(unittest.TestCase):
         self.assertEqual(unico_publicado('11.222.333/0001-81'), '')
         self.assertEqual(unico_publicado('CNPJ: 11.222.333/0001-82'), '')
         self.assertEqual(unico_publicado('11.222.333/0001-81 e 04.252.011/0001-10'), '')
+
+    def test_estagio_estatico_beautifulsoup_evita_playwright_quando_acha_email(self):
+        from unittest.mock import patch
+        from pharmaleads.enriquecedor import enriquecer_sites
+        html = (
+            '<html><head><script type="application/ld+json">'
+            '{"email":"sac@farmaciareal.com.br"}</script></head>'
+            '<body><a href="https://wa.me/5541999998888">WhatsApp</a>'
+            'CNPJ: 11.222.333/0001-81</body></html>'
+        )
+        with patch('pharmaleads.buscar_emails_sites.baixar', return_value=('https://farmaciareal.com.br/', html)):
+            res = enriquecer_sites([{'chave': 'k1', 'site': 'https://farmaciareal.com.br'}])
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0].emails, ('sac@farmaciareal.com.br',))
+        self.assertEqual(res[0].whatsapp_link, 'https://wa.me/5541999998888')
+        self.assertEqual(res[0].cnpj, '11222333000181')

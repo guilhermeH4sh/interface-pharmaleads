@@ -102,9 +102,9 @@ class TestCloudJob(unittest.TestCase):
 
                 with patch.dict(os.environ, env, clear=True), patch.object(cloud_job, '_rodar_docker', side_effect=gosom), patch.object(
                     cloud_job.Banco, 'sincronizar_pendentes', side_effect=ErroPharmaLeads('rede indisponível')
-                ) as sincronizar:
+                ) as sincronizar, patch('pharmaleads.cloud_job.time.sleep'):
                     self.assertEqual(cloud_job.main(), esperado)
-                    self.assertEqual(sincronizar.call_count, int(cenario == 'supabase'))
+                    self.assertEqual(sincronizar.call_count, 2 if cenario == 'supabase' else 0)
 
     def test_render_executa_o_binario_sem_docker(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -116,7 +116,24 @@ class TestCloudJob(unittest.TestCase):
             self.assertNotIn('docker', comando)
             self.assertEqual(comando[comando.index('-input') + 1], str(base / 'input.txt'))
             self.assertEqual(comando[comando.index('-results') + 1], str(saida))
+            self.assertEqual(comando[comando.index('-exit-on-inactivity') + 1], '45s')
             self.assertIn('-email', comando)
+
+    def test_proxy_passado_para_gosom_sem_vazar_no_env_filho(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            saida = base / 'results.csv'
+            with patch.dict(os.environ, {'GOSOM_BIN': '/usr/bin/google-maps-scraper',
+                                         'GOSOM_PROXIES': 'http://u:p@proxy:8080'}, clear=True):
+                comando = cloud_job._comando_gosom(base, saida, 2, False)
+        self.assertEqual(comando[comando.index('-proxies') + 1], 'http://u:p@proxy:8080')
+        process = MagicMock()
+        process.wait.return_value = 0
+        process.poll.return_value = 0
+        with patch.dict(os.environ, {'PATH': 'safe', 'GOSOM_PROXIES': 'http://u:p@proxy:8080'}, clear=True), \
+                patch.object(cloud_job.subprocess, 'Popen', return_value=process) as popen:
+            cloud_job._rodar_processo(['google-maps-scraper'], timeout=1)
+        self.assertNotIn('GOSOM_PROXIES', popen.call_args.kwargs['env'])
 
     def test_timeout_preserva_csv_parcial_e_informa_interrupcao(self):
         with tempfile.TemporaryDirectory() as tmp:

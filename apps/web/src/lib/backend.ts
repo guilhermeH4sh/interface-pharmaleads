@@ -221,6 +221,7 @@ export async function authenticateSupabase(
     method: "POST",
     headers: { apikey: customKey, "Content-Type": "application/json" },
     body: JSON.stringify(fields),
+    signal: AbortSignal.timeout(20_000),
   });
   const body = (await response.json()) as {
     access_token?: string;
@@ -621,6 +622,7 @@ export async function updateSupabaseCrmLead(
       Prefer: "return=representation",
     },
     body: JSON.stringify(fields),
+    signal: AbortSignal.timeout(20_000),
   });
   const body = (await response.json().catch(() => [])) as Lead[] | { message?: string; details?: string };
   if (response.status === 401) throw new AccessError("Sua sessão expirou. Entre novamente na plataforma.");

@@ -15,6 +15,11 @@ from .config import ErroPharmaLeads, pasta_dados
 from .cnpj import unico_publicado
 
 EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+PAGINAS_CONTATO = re.compile(r'contat[oe]|fale|atendimento|ouvidoria|\bsac\b', re.I)
+USER_AGENT = (
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+)
 REDES = {
     'instagram': ('instagram.com',),
     'facebook': ('facebook.com', 'fb.com'),
@@ -125,13 +130,66 @@ def _redes(links: list[str]) -> dict[str, str]:
     return saida
 
 
-def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
-    """Visita sites com paralelismo limitado e extrai apenas dados publicados."""
+def _coletar_estatico(lead: dict) -> ContatoSite | None:
+    """Estágio 1 leve: HTTP seguro por IP público + BeautifulSoup antes de abrir Chromium."""
     try:
-        from playwright.async_api import async_playwright
-    except ImportError as exc:
-        raise ErroPharmaLeads('Playwright não está instalado para o enriquecimento de sites.') from exc
+        from .buscar_emails_sites import baixar, dominio, extrair_dom, normalizar
+    except ImportError:
+        return None
+    site = normalizar(str(lead.get('site', '')))
+    if not site:
+        return None
+    host = dominio(site)
+    try:
+        base, html = baixar(site, host)
+    except Exception:
+        return None
+    if not html:
+        return None
+    texto, brutos = extrair_dom(html)
+    links = [urljoin_safe(base, href) for href in brutos]
+    links = [link for link in links if link]
+    emails = _emails(texto, links)
+    whatsapp = _whatsapp(links)
+    redes = _redes(links)
+    cnpj = unico_publicado(texto)
+    if not emails:
+        contato_url = next(
+            (href for href in links
+             if url_publica(href) and dominio(href) == host and PAGINAS_CONTATO.search(urlsplit(href).path)),
+            '',
+        )
+        if contato_url:
+            try:
+                base2, html2 = baixar(contato_url, host)
+                if html2:
+                    texto2, brutos2 = extrair_dom(html2)
+                    links2 = [link for link in (urljoin_safe(base2, h) for h in brutos2) if link]
+                    emails = _emails(texto2, links2)
+                    if not whatsapp:
+                        whatsapp = _whatsapp(links2)
+                    for rede, link_rede in _redes(links2).items():
+                        redes.setdefault(rede, link_rede)
+                    if not cnpj:
+                        cnpj = unico_publicado(texto2)
+            except Exception:
+                pass
+    if not emails:
+        return None
+    return ContatoSite(chave=lead['chave'], emails=emails, whatsapp_link=whatsapp,
+                       redes_sociais=redes, cnpj=cnpj)
 
+
+def urljoin_safe(base: str, href: str) -> str:
+    from urllib.parse import urljoin
+    try:
+        return href if href.lower().startswith('mailto:') else urljoin(base, href)
+    except ValueError:
+        return ''
+
+
+def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
+    """Visita sites em 2 estágios (HTTP+BeautifulSoup rápido -> fallback Playwright JS)."""
     candidatos = [lead for lead in leads if url_publica(str(lead.get('site', '')))][:limite]
     if not candidatos:
         return []
@@ -141,31 +199,94 @@ def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
     except ValueError:
         raise ErroPharmaLeads('SITE_CONCURRENCY e SITE_TIMEOUT_MS devem ser números inteiros.') from None
 
+    estaticos: list[ContatoSite] = []
+    restantes: list[dict] = []
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(8, max(1, len(candidatos)))) as pool:
+        for lead, contato in zip(candidatos, pool.map(_coletar_estatico, candidatos)):
+            if contato is not None:
+                estaticos.append(contato)
+            else:
+                restantes.append(lead)
+    if not restantes:
+        return estaticos
+
+    try:
+        from playwright.async_api import async_playwright
+    except ImportError as exc:
+        if estaticos:
+            return estaticos
+        raise ErroPharmaLeads('Playwright não está instalado para o enriquecimento de sites.') from exc
+    candidatos = restantes
+
     async def coletar() -> list[ContatoSite]:
         async with async_playwright() as runtime:
             navegador = await runtime.chromium.launch(headless=True)
-            contexto = await navegador.new_context(user_agent='PharmaLeads/1.0 (+contato público)',
+            contexto = await navegador.new_context(user_agent=USER_AGENT,
                                                   service_workers='block')
+            dns_cache: dict[tuple[str, int], bool] = {}
+
             async def filtrar(route):
                 request = route.request
-                if request.method not in ('GET', 'HEAD') or not await asyncio.to_thread(destino_publico, request.url):
+                if request.resource_type in ('image', 'media', 'font', 'stylesheet') or request.method not in ('GET', 'HEAD'):
+                    await route.abort()
+                    return
+                partes = urlsplit(request.url)
+                host = (partes.hostname or '').lower().rstrip('.')
+                porta = partes.port or (443 if partes.scheme == 'https' else 80)
+                chave_dns = (host, porta)
+                if chave_dns not in dns_cache:
+                    dns_cache[chave_dns] = await asyncio.to_thread(destino_publico, request.url)
+                if not dns_cache[chave_dns]:
                     await route.abort()
                 else:
                     await route.continue_()
             await contexto.route('**/*', filtrar)
             semaforo = asyncio.Semaphore(concorrencia)
 
+            async def extrair_pagina(pagina, url: str) -> tuple[str, list[str]]:
+                await pagina.goto(url, wait_until='domcontentloaded', timeout=timeout)
+                try:
+                    await pagina.wait_for_load_state('networkidle', timeout=min(2500, timeout))
+                except Exception:
+                    pass
+                links = await pagina.locator('a[href]').evaluate_all('(els) => els.map((a) => a.href)')
+                texto = (await pagina.locator('body').inner_text(timeout=timeout))[:100_000]
+                return texto, links
+
             async def visitar(lead: dict) -> ContatoSite | None:
                 async with semaforo:
                     pagina = await contexto.new_page()
                     try:
-                        await pagina.goto(lead['site'], wait_until='domcontentloaded', timeout=timeout)
-                        links = await pagina.locator('a[href]').evaluate_all('(els) => els.map((a) => a.href)')
-                        texto = (await pagina.locator('body').inner_text(timeout=timeout))[:100_000]
+                        texto, links = await extrair_pagina(pagina, lead['site'])
+                        emails = _emails(texto, links)
+                        whatsapp = _whatsapp(links)
+                        redes = _redes(links)
+                        cnpj = unico_publicado(texto)
+                        if not emails:
+                            host_inicial = (urlsplit(lead['site']).hostname or '').lower().removeprefix('www.')
+                            contato_url = next(
+                                (href for href in links
+                                 if url_publica(href)
+                                 and (urlsplit(href).hostname or '').lower().removeprefix('www.') == host_inicial
+                                 and PAGINAS_CONTATO.search(urlsplit(href).path)),
+                                '',
+                            )
+                            if contato_url:
+                                try:
+                                    texto2, links2 = await extrair_pagina(pagina, contato_url)
+                                    emails = _emails(texto2, links2)
+                                    if not whatsapp:
+                                        whatsapp = _whatsapp(links2)
+                                    for rede, link_rede in _redes(links2).items():
+                                        redes.setdefault(rede, link_rede)
+                                    if not cnpj:
+                                        cnpj = unico_publicado(texto2)
+                                except Exception:
+                                    pass
                         return ContatoSite(
-                            chave=lead['chave'], emails=_emails(texto, links),
-                            whatsapp_link=_whatsapp(links), redes_sociais=_redes(links),
-                            cnpj=unico_publicado(texto),
+                            chave=lead['chave'], emails=emails,
+                            whatsapp_link=whatsapp, redes_sociais=redes, cnpj=cnpj,
                         )
                     except Exception:
                         # A falha de um site não encerra a rodada.
@@ -180,4 +301,4 @@ def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
                 await contexto.close()
                 await navegador.close()
 
-    return asyncio.run(coletar())
+    return estaticos + asyncio.run(coletar())

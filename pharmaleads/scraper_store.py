@@ -35,6 +35,7 @@ def connection_parameters(url: str) -> dict:
                 password=unquote(p.password), sslmode='verify-full',
                 sslrootcert=str(POOLER_CA) if session_pooler else 'system',
                 connect_timeout=10, application_name='pharmaleads-isolated-cron',
+                keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3,
                 options='-c statement_timeout=8000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=15000 -c transaction_timeout=15000')
 
 
@@ -70,19 +71,24 @@ class ScraperStore:
 
     def progress(self) -> dict:
         return {r[0]: (r[1], r[2]) for r in self.conn.execute(
-            'SELECT city, completed, retry_after > now() OR attempts >= 3 FROM pharmaleads_ops.city_progress')}
+            "SELECT city, completed AND touched_at > now() - interval '30 days', "
+            "retry_after > now() FROM pharmaleads_ops.city_progress")}
 
     def checkpoint(self, city: str, completed: bool, inserted: int, updated: int) -> None:
         if not self.locked:
             raise ErroPharmaLeads('Checkpoint sem trava exclusiva.')
         self.conn.execute('''INSERT INTO pharmaleads_ops.city_progress
             (city, completed, attempts, retry_after, inserted, updated)
-            VALUES (%s,%s,1,now()+interval '6 hours',%s,%s)
+            VALUES (%s,%s,CASE WHEN %s THEN 0 ELSE 1 END,
+                    CASE WHEN %s THEN now()+interval '30 days' ELSE now()+interval '6 hours' END,
+                    %s,%s)
             ON CONFLICT (city) DO UPDATE SET completed=excluded.completed,
-            attempts=city_progress.attempts+1,retry_after=excluded.retry_after,
+            attempts=CASE WHEN excluded.completed THEN 0 ELSE city_progress.attempts+1 END,
+            retry_after=CASE WHEN excluded.completed THEN now()+interval '30 days'
+                             ELSE now()+(interval '6 hours'*least(power(2,city_progress.attempts)::int,16)) END,
             inserted=city_progress.inserted+excluded.inserted,
             updated=city_progress.updated+excluded.updated, touched_at=now()''',
-            (city, completed, inserted, updated))
+            (city, completed, completed, completed, inserted, updated))
 
     def save(self, records: list[dict]) -> tuple[int, int]:
         if not self.locked or len(records) > 50:

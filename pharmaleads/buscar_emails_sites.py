@@ -78,7 +78,7 @@ def baixar(url: str, dominio_inicial: str) -> tuple[str, str]:
                 caminho += '?' + quote(partes.query, safe='=&%/:?+@,;[]')
             conexao.request('GET', caminho, headers={
                 'Host': host,
-                'User-Agent': 'PharmaLeads/1.0 (consulta de contato público)',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
                 'Accept': 'text/html,application/xhtml+xml',
                 'Connection': 'close',
             })
@@ -124,11 +124,28 @@ class ContatosHTML(HTMLParser):
             self.texto.append(texto)
 
 
+def extrair_dom(html: str) -> tuple[str, list[str]]:
+    """Extrai texto visível (incluindo JSON-LD) e links com BeautifulSoup ou fallback."""
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(html, 'html.parser')
+        textos_ld = [tag.get_text(' ', strip=True)
+                     for tag in soup.find_all('script', attrs={'type': 'application/ld+json'})]
+        for tag in soup(['script', 'style', 'template', 'noscript']):
+            tag.decompose()
+        links = [a['href'] for a in soup.find_all('a', href=True) if isinstance(a.get('href'), str)]
+        texto = ' '.join(filter(None, [soup.get_text(' ', strip=True), *textos_ld]))
+        return texto, links
+    except ImportError:
+        parser = ContatosHTML()
+        parser.feed(html)
+        return ' '.join(parser.texto), parser.links
+
+
 def extrair(html: str, host: str) -> tuple[set[str], list[str]]:
-    parser = ContatosHTML()
-    parser.feed(html)
-    textos = [' '.join(parser.texto)]
-    textos.extend(unquote(url[7:].split('?', 1)[0]) for url in parser.links if url.lower().startswith('mailto:'))
+    texto_base, links = extrair_dom(html)
+    textos = [texto_base]
+    textos.extend(unquote(url[7:].split('?', 1)[0]) for url in links if url.lower().startswith('mailto:'))
     emails = set()
     for email in EMAIL.findall(' '.join(textos)):
         email = email.lower()
@@ -137,7 +154,7 @@ def extrair(html: str, host: str) -> tuple[set[str], list[str]]:
             continue
         if provedor in PROVEDORES or host == provedor or host.endswith('.' + provedor) or provedor.endswith('.' + host):
             emails.add(email)
-    return emails, parser.links
+    return emails, links
 
 
 def buscar(site: str) -> tuple[set[str], bool]:
@@ -184,7 +201,7 @@ def varrer(cliente: Supabase, caminho: Path, limite: int) -> None:
         estado = json.loads(caminho.read_text(encoding='utf-8'))
     else:
         sites = defaultdict(list)
-        for lead in cliente.listar('chave,site', {'site': 'neq.'}):
+        for lead in cliente.listar_chave('chave,site', {'site': 'neq.'}):
             site = normalizar(lead['site'])
             if site:
                 sites[site].append(lead['chave'])

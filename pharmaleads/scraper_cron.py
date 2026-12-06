@@ -75,7 +75,7 @@ def run(store, *, city=None, group=None) -> dict:
     # Zero remove o teto artificial de cidades; o prazo total continua obrigatório.
     catalog_size = sum(map(len, municipios_por_uf().values()))
     max_cities = bounded('CRON_MAX_CITIES', 0, 0, catalog_size)
-    depth = bounded('CRON_DEPTH', 2, 1, 3)
+    depth = bounded('CRON_DEPTH', 3, 1, 10)
     deadline = time.monotonic() + max_seconds
     totals = dict(processed=0, failed=0, inserted=0, updated=0)
     if not store.acquire():
@@ -112,7 +112,10 @@ def run(store, *, city=None, group=None) -> dict:
                 command = [os.environ.get('GOSOM_BIN', '/usr/bin/google-maps-scraper'),
                            '-input', str(base / 'input.txt'), '-results', str(csv),
                            '-c', '1', '-depth', str(depth), '-lang', 'pt-BR',
-                           '-exit-on-inactivity', '2m']
+                           '-exit-on-inactivity', '30s']
+                proxies = os.environ.get('GOSOM_PROXIES', '').strip()
+                if proxies:
+                    command.extend(['-proxies', proxies])
                 log('city_started', city=name, queries=len(queries))
                 # O navegador não precisa das credenciais do banco ou do Render.
                 browser_env = {k: v for k, v in os.environ.items() if k.upper() in {
@@ -123,7 +126,7 @@ def run(store, *, city=None, group=None) -> dict:
                 browser_env['DISABLE_TELEMETRY'] = '1'
                 process = subprocess.Popen(command, env=browser_env, start_new_session=os.name == 'posix')
                 city_deadline = time.monotonic() + city_seconds
-                success = False
+                process_ok = False
                 try:
                     while process.poll() is None:
                         check()
@@ -133,19 +136,20 @@ def run(store, *, city=None, group=None) -> dict:
                             process.wait(timeout=min(5, max(0.1, city_deadline - time.monotonic())))
                         except subprocess.TimeoutExpired:
                             pass
-                    success = process.poll() == 0
+                    process_ok = process.poll() == 0
                 finally:
                     # Inclui os processos Chromium restantes no grupo do Gosom.
                     _encerrar(process)
                 check()
-                success = success and csv.is_file() and csv.stat().st_size > 0
-                if csv.is_file() and csv.stat().st_size:
+                csv_has_data = csv.is_file() and csv.stat().st_size > 0
+                imported_any = False
+                if csv_has_data:
                     if csv.stat().st_size > 20 * 1024 * 1024:
                         raise ErroPharmaLeads('CSV acima de 20 MB; cidade permanece pendente.')
                     local = Banco(base / 'leads.db')
                     try:
                         found, repeated = local.importar_csv(csv, sincronizar=False)
-                        success = success and found + repeated > 0
+                        imported_any = (found + repeated) > 0
                         cursor = local.con.execute('SELECT * FROM lugares ORDER BY chave')
                         while records := cursor.fetchmany(50):
                             check()
@@ -160,6 +164,8 @@ def run(store, *, city=None, group=None) -> dict:
                     finally:
                         local.fechar()
                 check()
+                saved_any = (inserted + updated) > 0
+                success = (process_ok and csv_has_data and imported_any) or saved_any
                 store.checkpoint(name, success, inserted, updated)
                 totals['processed' if success else 'failed'] += 1
                 log('city_finished', city=name, success=success, inserted=inserted, updated=updated)

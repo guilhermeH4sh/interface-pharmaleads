@@ -76,7 +76,7 @@ def atualizar_escopo(cliente: Supabase, estado: dict) -> int:
     """Inclui leads recentes sem e-mail sem alterar o progresso já concluído."""
     existentes = {lead['chave'] for lead in estado['leads']}
     novos = []
-    for lead in cliente.listar('chave,nome,endereco,local_busca,link,site,emails'):
+    for lead in cliente.listar_chave('chave,nome,endereco,local_busca,link,site,emails'):
         if lead['chave'] in existentes or emails_publicos(lead.get('emails') or ''):
             continue
         novos.append({campo: lead.get(campo) or '' for campo in
@@ -93,7 +93,7 @@ def varrer(cliente: Supabase, caminho: Path, tamanho: int, limite: int, concorre
     if caminho.exists():
         estado = json.loads(caminho.read_text(encoding='utf-8'))
     else:
-        leads = list(cliente.listar('chave,nome,endereco,local_busca,link,site,emails'))
+        leads = list(cliente.listar_chave('chave,nome,endereco,local_busca,link,site,emails'))
         if not leads:
             raise ErroPharmaLeads('Nenhum lead acessível no Supabase.')
         # Processa primeiro os leads com site e sem e-mail para validar a coleta cedo.

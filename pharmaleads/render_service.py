@@ -88,7 +88,7 @@ def validar_entrada(body: dict) -> dict[str, str]:
         'locais': '\n'.join(dict.fromkeys(locais)),
         'segmentos': ','.join(segmentos),
         'profundidade': str(profundidade),
-        'emails': 'true',
+        'emails': 'true' if str(body.get('emails', 'false')).lower() == 'true' else 'false',
         'enriquecer_sites': 'true' if str(body.get('enriquecer_sites', 'true')).lower() == 'true' else 'false',
         'modo': modo,
         'rodada': rodada,
@@ -426,6 +426,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if caminho == '/v1/start':
+                if (os.environ.get('RENDER_SERVICE_ID')
+                        and os.environ.get('ALLOW_IN_PROCESS_COLLECTION', 'false').lower() != 'true'):
+                    self._json(HTTPStatus.SERVICE_UNAVAILABLE, {
+                        'error': 'Coleta direta no Web Service desativada para evitar OOM; use /v1/jobs/start com RENDER_API_KEY.',
+                    })
+                    return
                 run = self.coletor.iniciar(self._body())
                 self._json(HTTPStatus.ACCEPTED, {'queued': True, 'run': run})
             else:

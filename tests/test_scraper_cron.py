@@ -108,6 +108,7 @@ class TestIsolation(unittest.TestCase):
             self.assertNotIn('SUPABASE_PASSWORD', kwargs['env'])
             self.assertNotIn('RENDER_API_KEY', kwargs['env'])
             self.assertEqual(command[command.index('-c') + 1], '1')
+            self.assertEqual(command[command.index('-exit-on-inactivity') + 1], '30s')
             self.assertNotIn('-email', command)
             lines = Path(command[command.index('-input') + 1]).read_text(encoding='utf-8').splitlines()
             with Path(command[command.index('-results') + 1]).open('w', newline='', encoding='utf-8') as f:
@@ -182,6 +183,56 @@ class TestIsolation(unittest.TestCase):
         self.assertEqual(result['failed'], 2)
         self.assertEqual(store.checkpoint.call_count, 2)
         store.save.assert_not_called()
+
+    def test_proxy_passed_to_gosom_and_kept_out_of_child_env(self):
+        city = pending_cities({}, 1)[0]
+        store = Mock()
+        store.acquire.return_value = store.enabled.return_value = True
+        store.progress.return_value = {}
+        store.save.side_effect = lambda rows: (len(rows), 0)
+
+        def gosom(command, **kwargs):
+            self.assertEqual(command[command.index('-proxies') + 1], 'http://user:pass@proxy.local:8080')
+            self.assertNotIn('GOSOM_PROXIES', kwargs['env'])
+            lines = Path(command[command.index('-input') + 1]).read_text(encoding='utf-8').splitlines()
+            with Path(command[command.index('-results') + 1]).open('w', newline='', encoding='utf-8') as f:
+                writer = csv.DictWriter(f, fieldnames=['cid', 'title', 'input_id', 'address'])
+                writer.writeheader()
+                writer.writerow(dict(cid='gosom-proxy', title='Farmácia Proxy',
+                                     input_id=lines[0].split(' #!#')[1], address=city))
+            return Mock(poll=Mock(return_value=0))
+
+        with patch.dict(os.environ, {'CRON_ENABLED': 'true', 'GOSOM_PROXIES': 'http://user:pass@proxy.local:8080'}), \
+                patch('pharmaleads.scraper_cron.subprocess.Popen', side_effect=gosom), \
+                patch('pharmaleads.scraper_cron._encerrar'), patch('pharmaleads.scraper_cron.time.sleep'):
+            result = run(store, city=city)
+        self.assertEqual(result['inserted'], 1)
+        store.checkpoint.assert_called_once_with(city, True, 1, 0)
+
+    def test_timeout_with_saved_csv_rows_marks_city_completed(self):
+        city = pending_cities({}, 1)[0]
+        store = Mock()
+        store.acquire.return_value = store.enabled.return_value = True
+        store.progress.return_value = {}
+        store.save.side_effect = lambda rows: (len(rows), 0)
+
+        def gosom(command, **kwargs):
+            lines = Path(command[command.index('-input') + 1]).read_text(encoding='utf-8').splitlines()
+            with Path(command[command.index('-results') + 1]).open('w', newline='', encoding='utf-8') as f:
+                writer = csv.DictWriter(f, fieldnames=['cid', 'title', 'input_id', 'address'])
+                writer.writeheader()
+                writer.writerow(dict(cid='gosom-timeout', title='Farmácia Parcial',
+                                     input_id=lines[0].split(' #!#')[1], address=city))
+            return Mock(poll=Mock(return_value=None))
+
+        tempos = iter([0, 1, 2, 3])
+        with patch.dict(os.environ, {'CRON_ENABLED': 'true', 'CRON_CITY_SECONDS': '30'}), \
+                patch('pharmaleads.scraper_cron.subprocess.Popen', side_effect=gosom), \
+                patch('pharmaleads.scraper_cron.time.monotonic', side_effect=lambda: next(tempos, 40)), \
+                patch('pharmaleads.scraper_cron._encerrar'), patch('pharmaleads.scraper_cron.time.sleep'):
+            result = run(store, city=city)
+        self.assertEqual((result['processed'], result['failed'], result['inserted']), (1, 0, 1))
+        store.checkpoint.assert_called_once_with(city, True, 1, 0)
 
 
 if __name__ == '__main__':

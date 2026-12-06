@@ -7,6 +7,7 @@ const oldFetch = globalThis.fetch;
 const oldUrl = process.env.RENDER_COLLECTOR_URL;
 const oldToken = process.env.RENDER_COLLECTOR_TOKEN;
 const oldApiKey = process.env.RENDER_API_KEY;
+const oldVercelEnv = process.env.VERCEL_ENV;
 
 function setApiKey(value) {
   if (value === undefined) delete process.env.RENDER_API_KEY;
@@ -19,6 +20,8 @@ afterEach(() => {
   else process.env.RENDER_COLLECTOR_URL = oldUrl;
   if (oldToken === undefined) delete process.env.RENDER_COLLECTOR_TOKEN;
   else process.env.RENDER_COLLECTOR_TOKEN = oldToken;
+  if (oldVercelEnv === undefined) delete process.env.VERCEL_ENV;
+  else process.env.VERCEL_ENV = oldVercelEnv;
   setApiKey(oldApiKey);
 });
 
@@ -62,14 +65,25 @@ test('usa as rotas One-Off com uma credencial exclusiva do servidor', async () =
     ['/v1/jobs/status', '/v1/jobs/start', '/v1/jobs/stop']);
 });
 
-test('limita consultas e força e-mail e enriquecimento', () => {
+test('limita consultas, desacopla -email do Gosom por padrão e mantém enriquecimento', () => {
   const result = validateInput({ locais: 'Curitiba, PR', segmentos: ['varejo', 'manipulacao'], profundidade: 1 });
   assert.equal(result.segmentos, 'varejo,manipulacao');
-  assert.equal(result.emails, 'true');
+  assert.equal(result.emails, 'false');
   assert.equal(result.enriquecer_sites, 'true');
   assert.equal(result.modo, 'avulsa');
+  assert.equal(validateInput({ locais: 'Curitiba, PR', segmentos: ['varejo'], profundidade: 1, emails: true }).emails, 'true');
   assert.throws(() => validateInput({ locais: 'Curitiba, PR\nFlorianópolis, SC\nSão Paulo, SP\nManaus, AM\nRecife, PE\nSalvador, BA', segmentos: ['varejo', 'manipulacao'], profundidade: 1 }), /excede 20 buscas/);
   assert.throws(() => validateInput({ locais: 'Curitiba, PR', segmentos: ['invalido'], profundidade: 1 }), /segmento válido/);
+});
+
+test('exige RENDER_API_KEY em produção para não rodar no Web Service', async () => {
+  const calls = setupRender(async () => { throw new Error('Não deveria chamar /v1/start'); });
+  process.env.VERCEL_ENV = 'production';
+  const res = response();
+  await handler({ method: 'POST', headers: { authorization: 'Bearer jwt-de-teste' }, body: { action: 'start', locais: 'Curitiba, PR', segmentos: ['varejo'], profundidade: 1 } }, res);
+  assert.equal(res.statusCode, 503);
+  assert.match(res.body.error, /RENDER_API_KEY/);
+  assert.equal(calls.filter(c => c.url.includes('onrender.com')).length, 0);
 });
 
 test('autentica e encaminha coleta ao Render sem expor o token', async () => {
@@ -86,7 +100,7 @@ test('autentica e encaminha coleta ao Render sem expor o token', async () => {
   const dispatch = calls.find(call => call.url.endsWith('/v1/start'));
   const body = JSON.parse(dispatch.options.body);
   assert.equal(body.locais, 'Curitiba, PR');
-  assert.equal(body.emails, 'true');
+  assert.equal(body.emails, 'false');
   assert.equal(body.enriquecer_sites, 'true');
   assert.ok(!JSON.stringify(res.body).includes('render-token-de-teste'));
 });

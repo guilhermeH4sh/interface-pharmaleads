@@ -112,6 +112,11 @@ def _rodar_processo(comando: list[str], timeout: int = 1500) -> None:
 _rodar_docker = _rodar_processo
 
 
+def _sanitizar_erro(exc: BaseException | str, proxies: str) -> str:
+    texto = str(exc)
+    return texto.replace(proxies, '[redacted-proxy]') if proxies else texto
+
+
 def _comando_gosom(base: Path, saida: Path, profundidade: int, emails: bool) -> list[str]:
     """Monta o comando local no Render ou o comando Docker usado no desenvolvimento."""
     binario = os.environ.get('GOSOM_BIN', '').strip()
@@ -120,9 +125,12 @@ def _comando_gosom(base: Path, saida: Path, profundidade: int, emails: bool) -> 
         concorrencia = '1'
     argumentos = ['-input', str(base / 'input.txt'), '-results', str(saida),
                   '-c', concorrencia, '-depth', str(profundidade), '-lang', 'pt-BR',
-                  '-exit-on-inactivity', '3m']
+                  '-exit-on-inactivity', '45s']
     if emails:
         argumentos.append('-email')
+    proxies = os.environ.get('GOSOM_PROXIES', '').strip()
+    if proxies:
+        argumentos.extend(['-proxies', proxies])
     if binario:
         return [binario, *argumentos]
     imagem = os.environ.get('GOSOM_IMAGE', 'gosom/google-maps-scraper:latest')
@@ -137,6 +145,7 @@ def _progresso(etapa: str, **dados: int) -> None:
 
 
 def main() -> int:
+    proxies = os.environ.get('GOSOM_PROXIES', '').strip()
     try:
         inicio = time.monotonic()
         consultas, profundidade, emails, enriquecer = configuracao()
@@ -177,15 +186,15 @@ def main() -> int:
                             novos, existentes = banco.importar_csv(saida, sincronizar=False)
                             if novos or existentes:
                                 parcial = True
-                                print(f'Rodada interrompida; salvando CSV parcial: {exc}', flush=True)
+                                print(f'Rodada interrompida; salvando CSV parcial: {_sanitizar_erro(exc, proxies)}', flush=True)
                                 break
                         if tentativa < max_tentativas:
                             print('Resultado inválido; repetindo a rodada uma vez.', flush=True)
-                            time.sleep(5)
+                            time.sleep(min(30, 5 * tentativa))
                 else:
                     if isinstance(ultimo_erro, subprocess.TimeoutExpired):
                         raise ultimo_erro
-                    raise ErroPharmaLeads(f'Rodada falhou após {max_tentativas} tentativa(s): {ultimo_erro}')
+                    raise ErroPharmaLeads(f'Rodada falhou após {max_tentativas} tentativa(s): {_sanitizar_erro(ultimo_erro or "", proxies)}')
                 resultados = banco.ultimas_metricas['resultados_por_consulta']
                 consultas_com_resultados = 0
                 for linha in consultas:
@@ -217,13 +226,20 @@ def main() -> int:
                     novos_supabase += total
 
                 erro_sync = None
-                try:
-                    enviados = banco.sincronizar_pendentes(
-                        obrigatorio=True, ao_enviar=lambda total: _progresso('synced', synced_leads=total),
-                        ao_novos=contar_novos,
-                    ) if pendentes else 0
-                except (ErroPharmaLeads, OSError) as exc:
-                    erro_sync = exc
+                enviados = 0
+                if pendentes:
+                    for tentativa_sync in range(2):
+                        try:
+                            enviados = banco.sincronizar_pendentes(
+                                obrigatorio=True, ao_enviar=lambda total: _progresso('synced', synced_leads=total),
+                                ao_novos=contar_novos,
+                            )
+                            erro_sync = None
+                            break
+                        except (ErroPharmaLeads, OSError) as exc:
+                            erro_sync = exc
+                            if tentativa_sync == 0:
+                                time.sleep(3)
                 duracao = max(time.monotonic() - inicio, 1)
                 _progresso('round_complete', new_supabase_leads=novos_supabase,
                            queries=0 if parcial else len(consultas), duration_seconds=int(duracao),
@@ -231,7 +247,7 @@ def main() -> int:
                            local_duplicates=banco.ultimas_metricas['duplicados_locais'],
                            new_leads_per_hour=int(novos_supabase * 3600 / duracao))
                 if erro_sync is not None:
-                    print(f'Falha ao gravar no Supabase: {erro_sync}', file=sys.stderr)
+                    print(f'Falha ao gravar no Supabase: {_sanitizar_erro(erro_sync, proxies)}', file=sys.stderr)
                     return FALHA_SINCRONIZACAO
                 rotulo_final = 'Coleta parcial' if parcial else 'Coleta concluída'
                 print(f'{rotulo_final}: {novos} novos, {existentes} atualizados; '
@@ -243,10 +259,10 @@ def main() -> int:
                 banco.fechar()
         return 0
     except subprocess.TimeoutExpired as exc:
-        print(f'Rodada excedeu o limite de tempo: {exc}', file=sys.stderr)
+        print(f'Rodada excedeu o limite de tempo: {_sanitizar_erro(exc, proxies)}', file=sys.stderr)
         return TEMPO_LIMITE
     except (ErroPharmaLeads, OSError, subprocess.CalledProcessError) as exc:
-        print(f'Coleta falhou: {exc}', file=sys.stderr)
+        print(f'Coleta falhou: {_sanitizar_erro(exc, proxies)}', file=sys.stderr)
         return 1
 
 

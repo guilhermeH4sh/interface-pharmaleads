@@ -150,6 +150,13 @@ class Supabase:
         return {r['chave']: r for r in self.listar(filtros={
             'chave': 'in.(' + ','.join(citado(x) for x in chaves) + ')'})}
 
+    def listar_chave(self, colunas='*', filtros=None):
+        """Lê registros paginando por cursor na chave primária, sem OFFSET."""
+        parametros = {**(filtros or {}), 'select': colunas, 'order': 'chave.asc', 'limit': '500'}
+        while pagina := self._requisicao(parametros=parametros):
+            yield from pagina
+            parametros['chave'] = f"gt.{pagina[-1]['chave']}"
+
     def listar_referencia_receita(self):
         """Lê a carteira pela chave para o cruzamento, sem OFFSET crescente."""
         colunas = 'chave,nome,endereco,local_busca,telefone,telefone_normalizado,dados_brutos'
@@ -201,9 +208,13 @@ class Supabase:
                      'celular', 'whatsapp_link', 'site', 'latitude', 'longitude',
                      'avaliacao', 'qtd_avaliacoes', 'link')
         colunas = ('chave', 'emails', 'dados_brutos', 'primeira_coleta', *opcionais)
-        existentes = {r['chave']: r for r in self._requisicao(parametros={
-            'select': ','.join(colunas), 'chave': 'in.(' + ','.join(citado(x) for x in chaves) + ')',
-        })}
+        existentes = {}
+        for i in range(0, len(chaves), 40):
+            lote_chaves = chaves[i:i + 40]
+            for r in self._requisicao(parametros={
+                'select': ','.join(colunas), 'chave': 'in.(' + ','.join(citado(x) for x in lote_chaves) + ')',
+            }):
+                existentes[r['chave']] = r
         for registro in registros:
             anterior = existentes.get(registro['chave']) or {}
             if anterior.get('primeira_coleta'):

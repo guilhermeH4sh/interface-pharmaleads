@@ -12,7 +12,7 @@ from .gerador import validar_segmentos
 # Coletas com e-mail visitam também os sites dos estabelecimentos. Mantemos
 # cada rodada pequena para controlar memória, duração e bloqueios no serviço.
 LIMITE_BUSCAS = 8
-MAX_RODADAS_NACIONAL = 20
+MAX_RODADAS_NACIONAL = 200
 
 
 def _plano() -> tuple[list[str], list[str]]:
@@ -40,6 +40,10 @@ def montar_fila(segmentos: list[str], *, uf: str = '') -> list[list[str]]:
         locais = [local for local in locais if local.endswith(f', {uf}')]
         if not locais:
             raise ErroPharmaLeads('Escolha uma UF válida para a busca ampliada.')
+        from .agenda import municipios_por_uf
+        vistos = set(locais)
+        extras = [cidade for cidade in municipios_por_uf().get(uf, ()) if cidade not in vistos]
+        locais = [*locais, *extras]
     locais = locais[:tamanho * MAX_RODADAS_NACIONAL]
     return [locais[i:i + tamanho] for i in range(0, len(locais), tamanho)]
 

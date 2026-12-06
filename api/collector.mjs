@@ -31,7 +31,8 @@ export function validateInput(body) {
   const enriquecerSites = opcaoEnriquecimento == null || opcaoEnriquecimento === true || opcaoEnriquecimento === 'true';
   return {
     locais: unicos.join('\n'), segmentos: segmentos.join(','), profundidade: String(profundidade),
-    emails: 'true', enriquecer_sites: String(enriquecerSites), modo: 'avulsa', resumo: unicos.join(' · ').slice(0, 180),
+    emails: body.emails === true || body.emails === 'true' ? 'true' : 'false',
+    enriquecer_sites: String(enriquecerSites), modo: 'avulsa', resumo: unicos.join(' · ').slice(0, 180),
   };
 }
 
@@ -60,6 +61,12 @@ function configRender() {
 
 async function renderRequest(path, method = 'GET', body) {
   const { base, token, apiKey } = configRender();
+  if (path === 'start' && process.env.VERCEL_ENV === 'production' && !apiKey) {
+    return {
+      status: 503,
+      payload: { error: 'Configure RENDER_API_KEY na Vercel para executar em One-Off Jobs de 2 GB.' },
+    };
+  }
   const endpoint = apiKey ? `/v1/jobs/${path}` : `/v1/${path}`;
   const unavailable = {
     status: 503,

@@ -16,7 +16,7 @@ class TestRetomadaEmails(unittest.TestCase):
             'sem_correspondencia': [],
         }
         cliente = Mock()
-        cliente.listar.return_value = [
+        cliente.listar_chave.return_value = [
             {'chave': '1', 'nome': 'Existente', 'emails': '', 'site': ''},
             {'chave': '2', 'nome': 'Já coberto', 'emails': 'contato@empresa.com.br', 'site': ''},
             {'chave': '3', 'nome': 'Novo pendente', 'endereco': 'Rua A',
@@ -114,7 +114,7 @@ class TestRetomadaEmails(unittest.TestCase):
             ):
                 varrer(cliente, estado, 2, 0, 4, somente_sem_email=True)
             cliente.buscar.assert_called_once_with({'1', '2'})
-            cliente.listar.assert_not_called()
+            cliente.listar_chave.assert_not_called()
             cliente.adicionar_emails.assert_called_once_with('2', 'contato@pendente.com.br')
             final = json.loads(estado.read_text(encoding='utf-8'))
             self.assertEqual((final['consultados'], final['pulados_com_email']), (2, 1))

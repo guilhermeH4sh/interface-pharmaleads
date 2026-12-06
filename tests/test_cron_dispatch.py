@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 from pharmaleads.cron_dispatch import dispatch, main
 from pharmaleads.isolation import RENDER_SERVICE_ID
-from pharmaleads.render_jobs import RenderJobs
+from pharmaleads.render_jobs import ErroRender, RenderJobs
 
 
 class TestCronDispatch(unittest.TestCase):
@@ -25,8 +25,20 @@ class TestCronDispatch(unittest.TestCase):
                 payload = call.kwargs['dados']
                 self.assertEqual(payload['planId'], 'plan-srv-008')
                 self.assertIn(expected, payload['startCommand'])
+                self.assertIn('CRON_DEPTH=2', payload['startCommand'])
+                self.assertIn('CRON_CITY_SECONDS=180', payload['startCommand'])
                 self.assertIn('pharmaleads.scraper_cron', payload['startCommand'])
                 self.assertNotIn('fake', payload['startCommand'])
+
+    def test_transient_poll_error_retries_without_retrying_post(self):
+        client = RenderJobs(RENDER_SERVICE_ID, 'fake')
+        with patch.object(client, 'ativos', return_value=[]), patch.object(
+            client, '_api', side_effect=[{'id': 'job-1'}, ErroRender('timeout'), {'status': 'succeeded'}]
+        ) as api, patch('pharmaleads.cron_dispatch.time.sleep') as sleep:
+            self.assertEqual(dispatch(client), 0)
+        self.assertEqual(api.call_count, 3)
+        self.assertEqual(api.call_args_list[0].kwargs['metodo'], 'POST')
+        sleep.assert_called_once_with(10)
 
     def test_disabled_does_not_access_render(self):
         with patch.dict('os.environ', {'CRON_DISPATCH_ENABLED': 'false'}), patch(

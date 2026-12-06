@@ -78,15 +78,31 @@ class TestRenderService(unittest.TestCase):
         seguinte.assert_not_called()
         popen.assert_called_once()
 
-    def test_valida_e_forca_emails(self):
+    def test_valida_emails_desativado_por_padrao(self):
         entrada = validar_entrada({
             'locais': 'Curitiba, PR', 'segmentos': 'varejo,manipulacao',
-            'profundidade': '1', 'emails': 'false',
+            'profundidade': '1',
         })
-        self.assertEqual(entrada['emails'], 'true')
+        self.assertEqual(entrada['emails'], 'false')
         self.assertEqual(entrada['modo'], 'avulsa')
+        com_email = validar_entrada({
+            'locais': 'Curitiba, PR', 'segmentos': 'varejo',
+            'profundidade': '1', 'emails': 'true',
+        })
+        self.assertEqual(com_email['emails'], 'true')
         with self.assertRaises(ErroPharmaLeads):
             validar_entrada({'locais': 'Curitiba, PR', 'segmentos': 'invalido', 'profundidade': 1})
+
+    def test_bloqueia_inicio_em_processo_no_web_service_render(self):
+        from pharmaleads.render_service import Handler
+        handler = object.__new__(Handler)
+        handler._autorizado = MagicMock(return_value=True)
+        handler._json = MagicMock()
+        handler.path = '/v1/start'
+        with patch.dict(os.environ, {'RENDER_SERVICE_ID': 'srv-dbpeenom7kps73amrt80'}):
+            handler.do_POST()
+        self.assertEqual(handler._json.call_args.args[0], 503)
+        self.assertIn('RENDER_API_KEY', handler._json.call_args.args[1]['error'])
 
     @patch('pharmaleads.render_service.threading.Thread')
     def test_impede_duas_coletas_simultaneas(self, thread):
@@ -135,7 +151,7 @@ class TestRenderService(unittest.TestCase):
         self.assertEqual(coletor.status()['completed_rounds'], 1)
         ambiente = popen.call_args.kwargs['env']
         self.assertEqual(ambiente['GOSOM_BIN'], '/usr/bin/google-maps-scraper')
-        self.assertEqual(ambiente['EMAILS'], 'true')
+        self.assertEqual(ambiente['EMAILS'], 'false')
 
 
 if __name__ == '__main__':

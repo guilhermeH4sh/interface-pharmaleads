@@ -3,7 +3,7 @@ import os
 import time
 
 from .isolation import RENDER_SERVICE_ID
-from .render_jobs import RenderJobs
+from .render_jobs import ErroRender, RenderJobs
 
 
 def dispatch(client, *, test=False):
@@ -12,7 +12,7 @@ def dispatch(client, *, test=False):
         return 0
     limits = ('CRON_MAX_CITIES=1 CRON_MAX_SECONDS=240' if test
               else 'CRON_MAX_CITIES=9 CRON_MAX_SECONDS=900')
-    command = ('env CRON_ENABLED=true CRON_DEPTH=1 CRON_CITY_SECONDS=120 '
+    command = ('env CRON_ENABLED=true CRON_DEPTH=2 CRON_CITY_SECONDS=180 '
                + limits + ' /opt/pharmaleads-venv/bin/python -m pharmaleads.scraper_cron')
     if test:
         command += ' --city "Votorantim, SP"'
@@ -23,8 +23,17 @@ def dispatch(client, *, test=False):
     job_id = job['id']
     print(f'Job isolado iniciado: {job_id}', flush=True)
     deadline = time.monotonic() + (420 if test else 1080)
+    falhas_consulta = 0
     while time.monotonic() < deadline:
-        current = client._api(f'{client.caminho}/{job_id}')
+        try:
+            current = client._api(f'{client.caminho}/{job_id}')
+            falhas_consulta = 0
+        except ErroRender:
+            falhas_consulta += 1
+            if falhas_consulta >= 3:
+                raise
+            time.sleep(10)
+            continue
         if current['status'] not in ('pending', 'running'):
             print(f'Job {job_id}: {current["status"]}', flush=True)
             return 0 if current['status'] == 'succeeded' else 1
