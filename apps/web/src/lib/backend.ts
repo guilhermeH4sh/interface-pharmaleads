@@ -376,6 +376,19 @@ export async function fetchLeadReport(session: SupabaseSession, signal: AbortSig
         report.summary.origem?.outrasFontes].every(origin => origin && numeric(origin.count) && numeric(origin.percent))) {
     throw new Error("O Supabase retornou um relatório inválido.");
   }
+  const unifiedQuery = new URLSearchParams({ select: "chave", limit: "1" });
+  applyRemoteLeadFilters(unifiedQuery, {
+    uf: "", origem: "", segmentos: [], emailAvailability: "todos",
+    query: "", whatsappConfirmed: true, includeCrm: true,
+  });
+  const unifiedRes = await fetch(`${SUPABASE_URL}/rest/v1/pharmaleads?${unifiedQuery}`, {
+    method: "HEAD", cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+    headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${active.access_token}`, Prefer: "count=exact" },
+  }).catch(() => null);
+  const unifiedCount = unifiedRes?.ok ? unifiedRes.headers.get("content-range")?.split("/")[1] : undefined;
+  if (unifiedCount && /^\d+$/.test(unifiedCount)) {
+    report.whatsappCount = Number(unifiedCount);
+  }
   return report;
 }
 

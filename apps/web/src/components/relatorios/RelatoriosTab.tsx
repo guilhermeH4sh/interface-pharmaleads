@@ -36,7 +36,7 @@ export function RelatoriosTab({ summary, leads = [], onExportFullCSV, report, ex
     ).length;
     const withPhonePct = `${Math.round((withPhoneCount / total) * 100)}% com telefone registrado`;
 
-    const whatsappCount = report?.whatsappCount ?? leads.filter((l) => Boolean(l.whatsappLink && l.whatsappVerificacao?.estado === "confirmado")).length;
+    const whatsappCount = report?.whatsappCount ?? leads.filter((l) => Boolean((l.whatsappLink && l.whatsappVerificacao?.estado === "confirmado") || l.whatsappPublicado)).length;
     const whatsappPct = `${((whatsappCount / total) * 100).toFixed(1).replace(/\.0$/, "")}% com WhatsApp confirmado`;
 
     let varejo = 0;

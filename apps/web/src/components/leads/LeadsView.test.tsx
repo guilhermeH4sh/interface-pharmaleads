@@ -199,9 +199,9 @@ test("ignora origem antiga e permite abrir todos os leads pelo indicador", async
   expect(within(await screen.findByRole("table")).getByText("Farmácia Varejo")).toBeInTheDocument();
   expect(new URLSearchParams(window.location.search).has("origem")).toBe(false);
   await userEvent.click(screen.getByRole("button", { name: /Qualificados/ }));
-  expect(openCrm).toHaveBeenCalledWith();
+  expect(openCrm).toHaveBeenCalledTimes(1);
   await userEvent.click(screen.getByRole("button", { name: /Em contato/ }));
-  expect(openCrm).toHaveBeenCalledWith("contato");
+  expect(openCrm).toHaveBeenCalledTimes(2);
   await userEvent.click(screen.getByRole("button", { name: /Estados/ }));
   expect(screen.getByRole("combobox", { name: "UF" })).toHaveAttribute("aria-expanded", "true");
 });

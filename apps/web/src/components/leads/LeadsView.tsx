@@ -54,7 +54,7 @@ interface LeadsViewProps {
   onMutateRealLeads?: () => void;
   onOpenConfig?: () => void;
   onCrmMembershipChange?: (leadId: string, included: boolean) => boolean | Promise<boolean> | void;
-  onOpenCrm?: (status?: "Qualificado" | "contato") => void;
+  onOpenCrm?: () => void;
   onBatchAddToCrm: (leadIds: string[]) => Promise<string[]>;
 }
 
@@ -578,12 +578,8 @@ export function LeadsView({
 
       {/* 4. Quatro cards de métricas em linha */}
       <MetricsCards onSelect={(metric) => {
-        if (metric === "qualificados") {
+        if (metric === "qualificados" || metric === "emContato") {
           onOpenCrm?.();
-          return;
-        }
-        if (metric === "emContato") {
-          onOpenCrm?.("contato");
           return;
         }
         if (metric === "estados") {

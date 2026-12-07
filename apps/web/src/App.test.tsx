@@ -388,9 +388,9 @@ test("indicadores abrem o CRM por etapa e a logo volta à home", async () => {
   render(<TestDashboard />);
   await userEvent.click(screen.getByRole("button", { name: /Em contato/ }));
   expect(window.location.pathname).toBe("/crm");
-  expect(new URLSearchParams(window.location.search).get("status")).toBe("contato");
+  expect(new URLSearchParams(window.location.search).get("status")).toBeNull();
   expect(await screen.findByText("Farmácia respondida")).toBeInTheDocument();
-  expect(screen.queryByText("Farmácia qualificada")).not.toBeInTheDocument();
+  expect(screen.getByText("Farmácia qualificada")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Ir para home" }));
   expect(window.location.pathname).toBe("/");
   expect(await screen.findByRole("heading", { name: "Leads – Farmácias" })).toBeInTheDocument();

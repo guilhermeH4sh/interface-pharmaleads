@@ -8,17 +8,24 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 afterEach(() => vi.unstubAllGlobals());
 
 test("relatórios usam uma agregação sem baixar a carteira ao abrir", async () => {
-  const fetcher = vi.fn(async (url: string) => {
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "HEAD") {
+      const query = new URL(url).searchParams;
+      expect(query.get("and")).toBe(
+        "(or(whatsapp_verificacao->>estado.eq.confirmado,dados_brutos->enriquecimento_site->>whatsapp_link.like.https://*))"
+      );
+      return new Response(null, { headers: { "content-range": "0-0/3286" } });
+    }
     expect(url).toContain("/rpc/pharmaleads_relatorio");
     return new Response(JSON.stringify({ summary: { ...computeSummaryFromItems([]), totalLeads: 100000, estados: 27 },
-      phoneCount: 50000, whatsappCount: 25, segments: { varejo: 100000, manipulacao: 0, homeopatia: 0, outros: 0 } }));
+      phoneCount: 50000, whatsappCount: 3, segments: { varejo: 100000, manipulacao: 0, homeopatia: 0, outros: 0 } }));
   });
   vi.stubGlobal("fetch", fetcher);
   render(<RemoteReports session={session} version={0} onSessionInvalid={vi.fn()} />);
   expect(await screen.findByText("50% com telefone registrado")).toBeInTheDocument();
-  expect(screen.getByText("25")).toBeInTheDocument();
+  expect(screen.getByText("3.286")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Exportar Base Completa (CSV)" })).toBeEnabled();
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
 test("migração ausente mostra erro e retry, sem simular base vazia ou buscar todos os leads", async () => {

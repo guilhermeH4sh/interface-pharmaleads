@@ -24,8 +24,9 @@ WITH base AS (
 ), totais AS (
   SELECT count(*) AS total,
     count(*) FILTER (WHERE nullif(trim(telefone), '') IS NOT NULL AND telefone <> 'Não informado') AS telefone,
-    count(*) FILTER (WHERE whatsapp_verificacao->>'estado' = 'confirmado'
-      AND regexp_replace(coalesce(whatsapp_verificacao->>'numero', ''), '[^0-9]', '', 'g') ~ '^(55)?[1-9][0-9]{9,10}$') AS whatsapp,
+    count(*) FILTER (WHERE (whatsapp_verificacao->>'estado' = 'confirmado'
+      AND regexp_replace(coalesce(whatsapp_verificacao->>'numero', ''), '[^0-9]', '', 'g') ~ '^(55)?[1-9][0-9]{9,10}$')
+      OR coalesce(dados_brutos->'enriquecimento_site'->>'whatsapp_link', '') LIKE 'https://%') AS whatsapp,
     count(DISTINCT uf_prospeccao) FILTER (WHERE uf_prospeccao = ANY(ARRAY[
       'AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'])) AS estados,
     count(*) FILTER (WHERE etapa = 'Qualificado') AS qualificados,
