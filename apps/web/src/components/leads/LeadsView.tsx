@@ -54,7 +54,7 @@ interface LeadsViewProps {
   onMutateRealLeads?: () => void;
   onOpenConfig?: () => void;
   onCrmMembershipChange?: (leadId: string, included: boolean) => boolean | Promise<boolean> | void;
-  onOpenCrm?: (status: "Qualificado" | "contato") => void;
+  onOpenCrm?: (status?: "Qualificado" | "contato") => void;
   onBatchAddToCrm: (leadIds: string[]) => Promise<string[]>;
 }
 
@@ -578,8 +578,12 @@ export function LeadsView({
 
       {/* 4. Quatro cards de métricas em linha */}
       <MetricsCards onSelect={(metric) => {
-        if (metric === "qualificados" || metric === "emContato") {
-          onOpenCrm?.(metric === "qualificados" ? "Qualificado" : "contato");
+        if (metric === "qualificados") {
+          onOpenCrm?.();
+          return;
+        }
+        if (metric === "emContato") {
+          onOpenCrm?.("contato");
           return;
         }
         if (metric === "estados") {
@@ -650,7 +654,7 @@ export function LeadsView({
                 { value: "50", label: "50 por página" },
               ]}
               align="right"
-              triggerClassName="h-10 min-w-[152px] rounded-xl text-sm"
+              triggerClassName="h-10 w-auto min-w-[152px] rounded-xl text-sm"
             />
           </div>
         </fieldset>
