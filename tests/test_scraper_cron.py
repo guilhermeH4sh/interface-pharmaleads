@@ -234,6 +234,60 @@ class TestIsolation(unittest.TestCase):
         self.assertEqual((result['processed'], result['failed'], result['inserted']), (1, 0, 1))
         store.checkpoint.assert_called_once_with(city, True, 1, 0)
 
+    def test_cron_enriches_sites_with_beautifulsoup_and_reuses_url_cache(self):
+        import json
+        from pharmaleads.enriquecedor import ContatoSite
+
+        city = pending_cities({}, 1)[0]
+        store = Mock()
+        store.acquire.return_value = store.enabled.return_value = True
+        store.progress.return_value = {}
+        saved_batches = []
+
+        def capture_save(rows):
+            saved_batches.extend(rows)
+            return len(rows), 0
+
+        store.save.side_effect = capture_save
+
+        def gosom(command, **kwargs):
+            lines = Path(command[command.index('-input') + 1]).read_text(encoding='utf-8').splitlines()
+            label = lines[0].split(' #!#')[1]
+            with Path(command[command.index('-results') + 1]).open('w', newline='', encoding='utf-8') as f:
+                writer = csv.DictWriter(f, fieldnames=['cid', 'title', 'input_id', 'address', 'website'])
+                writer.writeheader()
+                writer.writerow(dict(cid='g1', title='Filial 1', input_id=label, address=city,
+                                     website='https://farmaciaexemplo.com.br'))
+                writer.writerow(dict(cid='g2', title='Filial 2', input_id=label, address=city,
+                                     website='https://farmaciaexemplo.com.br/'))
+            return Mock(poll=Mock(return_value=0))
+
+        fake_static = Mock(side_effect=lambda lead: ContatoSite(
+            chave=lead['chave'],
+            emails=('contato@farmaciaexemplo.com.br',),
+            whatsapp_link='https://wa.me/5511999998888',
+            redes_sociais={'instagram': 'https://instagram.com/farmaciaexemplo'},
+            cnpj='12345678000195',
+        ))
+
+        with patch.dict(os.environ, {'CRON_ENABLED': 'true'}), \
+                patch('pharmaleads.scraper_cron.subprocess.Popen', side_effect=gosom), \
+                patch('pharmaleads.scraper_cron._coletar_estatico', fake_static), \
+                patch('pharmaleads.scraper_cron._encerrar'), patch('pharmaleads.scraper_cron.time.sleep'):
+            result = run(store, city=city)
+
+        self.assertEqual(result['inserted'], 2)
+        self.assertEqual(fake_static.call_count, 1)
+        by_key = {row['chave']: row for row in saved_batches}
+        for key in ('g1', 'g2'):
+            self.assertEqual(by_key[key]['emails'], 'contato@farmaciaexemplo.com.br')
+            self.assertEqual(by_key[key]['whatsapp_link'], 'https://wa.me/5511999998888')
+            brutos = json.loads(by_key[key]['dados_brutos'])
+            self.assertEqual(brutos['enriquecimento_site']['whatsapp_link'], 'https://wa.me/5511999998888')
+        # O CNPJ extraído do site vale para a primeira filial consultada, sem replicar para filiais irmãs.
+        self.assertEqual(json.loads(by_key['g1']['dados_brutos']).get('cnpj'), '12345678000195')
+        self.assertNotIn('cnpj', json.loads(by_key['g2']['dados_brutos']))
+
 
 if __name__ == '__main__':
     unittest.main()
