@@ -84,25 +84,6 @@ test("configurações mostram apenas Supabase e preservam a conexão existente",
   expect(localStorage.getItem(SESSION_KEY)).toContain("refresh_token");
 });
 
-
-test("Nova pesquisa abre modal e confirma a busca na própria aba", async () => {
-  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.includes("/rest/v1/")) return new Response("[]");
-    return new Response(JSON.stringify({ run: init?.method === "POST" ? { id: "1", status: "queued" } : null }));
-  });
-  vi.stubGlobal("fetch", fetcher);
-  render(<TestDashboard />);
-  await showSavedLeads();
-  await userEvent.click(screen.getByRole("button", { name: "Nova pesquisa" }));
-  const modal = screen.getByRole("dialog", { name: "Nova pesquisa" });
-  await userEvent.click(within(modal).getByRole("combobox", { name: "UF" }));
-  await userEvent.click(screen.getByRole("option", { name: "Paraná (PR)" }));
-  await userEvent.click(within(modal).getByRole("button", { name: "Pesquisar leads" }));
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nova pesquisa" })).not.toBeInTheDocument());
-  expect(fetcher.mock.calls.some(([url]) => url === "/api/collector")).toBe(false);
-  expect(screen.getByRole("heading", { name: "Leads – Farmácias" })).toBeInTheDocument();
-});
-
 test("adiciona lead real ao CRM e mantém o vínculo ao voltar à aba", async () => {
   localStorage.setItem(SESSION_KEY, JSON.stringify({ access_token: "test", refresh_token: "test", expires_at: Date.now() + 3600000 }));
   let included = false;

@@ -39,9 +39,9 @@ export function HelpModal({ isOpen, onClose }: HelpModalProps) {
             <Search size={16} className="text-brand" /> Como funciona a Coleta de Leads
           </h3>
           <p>
-            Escolha um estado ou Todas as UFs e clique em Aplicar filtros para consultar os leads já
-            salvos. A coleta automática percorre cidades das 27 UFs às 07h, 13h e 19h, no horário
-            de Brasília. Nome, telefone, endereço e canais digitais são preenchidos quando disponíveis.
+            Consulte os leads salvos por estado ou em todo o Brasil. A coleta automática atualiza
+            a base três vezes ao dia (às 07h, 13h e 19h, no horário de Brasília) nas 27 UFs.
+            Nome, telefone, endereço, e-mail e WhatsApp publicado no site são preenchidos quando disponíveis.
           </p>
         </div>
 
@@ -50,9 +50,8 @@ export function HelpModal({ isOpen, onClose }: HelpModalProps) {
             <Database size={16} className="text-brand" /> Dados & Supabase
           </h3>
           <p>
-            Os leads salvos ficam disponíveis para pesquisa, filtros e inclusão no CRM.
-            A exportação em CSV inclui todos os resultados do recorte escolhido, inclusive os
-            que estão em outras páginas. Leads sem e-mail também podem fazer parte da base.
+            A exportação inclui todos os leads que correspondem ao estado, aos filtros e ao período
+            escolhidos, inclusive os que estão em outras páginas. Leads sem e-mail também podem fazer parte da base.
           </p>
         </div>
 

@@ -1,18 +1,17 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Plus, AlertCircle, Lock, Download, ListChecks } from "lucide-react";
+import { AlertCircle, Lock, Download, ListChecks } from "lucide-react";
 import { MetricsCards } from "./MetricsCards";
 import { LeadsTable } from "./LeadsTable";
 import { FiltersSidebar, type SideFilters } from "./FiltersSidebar";
 import { BatchActionsBar } from "./BatchActionsBar";
 import { LeadDetailsModal } from "./LeadDetailsModal";
-import { LeadSearch } from "./LeadSearch";
 import { Select, type SelectOption } from "../ui/select";
 import { downloadLeadPagesCsv, downloadLeadsCsv } from "../../lib/csv";
 import { ui } from "../../lib/ui";
 import { cn } from "../../lib/utils";
 import type { EmailAvailability } from "../../lib/email";
 import { ESTABLISHMENTS } from "../../lib/prospect-options";
-import { getPreferences } from "../../lib/preferences";
+import { getPreferences, savePreferences } from "../../lib/preferences";
 import { formatNumberBR } from "../../lib/formatters";
 import { whatsAppUrl, type WhatsAppVerification } from "../../lib/whatsapp";
 import {
@@ -86,7 +85,6 @@ export function LeadsView({
   onBatchAddToCrm,
   onOpenCrm,
 }: LeadsViewProps) {
-  const [searchOpen, setSearchOpen] = useState(false);
   const [searched, setSearched] = useState(() => new URLSearchParams(window.location.search).get("buscar") === "1");
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [queryRetry, setQueryRetry] = useState(0);
@@ -367,12 +365,6 @@ export function LeadsView({
     clearSelection();
   };
 
-  const handleSearch = (search: { uf: string; origem: string; segmentos: string[] }) => {
-    setSearched(true);
-    handleApplySideFilters({ ...search, statusSelect: "Todos os status", emailAvailability: selectedEmailAvailability,
-      whatsappConfirmed: selectedWhatsappConfirmed });
-  };
-
   const verifyWhatsApp = async (id: string, verification: WhatsAppVerification) => {
     if (!supabaseSession) return;
     try {
@@ -532,9 +524,6 @@ export function LeadsView({
           <button type="button" onClick={() => void handleExportByPeriod()} disabled={!searched || Boolean(operation) || (isRemote ? activeLoading || Boolean(page?.error) : !getLeadsForExportPeriod().length)} className={cn(ui.btnSecondary, "h-12 px-4 text-sm shrink-0")}>
             <Download size={17} /><span>Exportar</span>
           </button>
-          <button onClick={() => setSearchOpen(true)} disabled={Boolean(operation)} className={cn(ui.btnBrand, "col-span-2 h-12 px-6 sm:px-8 text-sm sm:text-base shrink-0")}>
-            <Plus size={18} strokeWidth={2.5} /><span>Nova pesquisa</span>
-          </button>
         </div>
       </div>
 
@@ -608,16 +597,11 @@ export function LeadsView({
       {metricsError && <p className="text-sm text-muted-foreground">{metricsError}{" "}
         <button type="button" className="underline" onClick={() => setQueryRetry(value => value + 1)}>Atualizar métricas</button>
       </p>}
-      <LeadSearch key={`${searched}|${selectedUF}|${selectedOrigem}|${selectedSegmentos.join(',')}`}
-        filters={{ uf: selectedUF, origem: selectedOrigem, segmentos: selectedSegmentos }}
-        hasSearched={searched} modalOpen={searchOpen} closeModal={() => setSearchOpen(false)} onSearch={handleSearch}
-        disabled={Boolean(operation)} />
       {!searched && <p role="status" className="text-sm text-muted-foreground">Escolha um estado ou Todas as UFs nos filtros abaixo e clique em Aplicar filtros para exibir os leads salvos.</p>}
       {searched && isRemote && !activeLoading && !page?.error && !activeItems.length && (
         <p role="status" className="text-sm text-muted-foreground">Nenhum lead salvo para esses filtros. A base recebe atualizações da coleta automática.</p>
       )}
       {operation && <p role="status">{operation}</p>}
-      <p className="text-xs text-muted-foreground">A exportação inclui todos os leads que correspondem ao estado, aos filtros e ao período escolhidos.</p>
 
       {/* Filtros e tabela ocupam a largura principal sem a coluna lateral. */}
       <div className={cn(ui.cardInteractive, "w-full flex flex-col")}>
@@ -635,16 +619,39 @@ export function LeadsView({
             availableUFs={availableUFs}
             showStatusFilter={false}
           />
-          <div className="flex flex-wrap items-center gap-3 empty:hidden mt-4">
-            {showFullResults && <p role="status" className="text-sm font-medium tabular-nums text-muted-foreground">
-              {filteredCount?.total !== undefined ? `${formatNumberBR(filteredCount.total)} ${filteredCount.total === 1 ? "lead encontrado" : "leads encontrados"}`
-                : filteredCount ? "Total indisponível" : "Contando resultados…"}
-            </p>}
-            {isRemote && (activeTotal > 0 || page?.next) && (
-              <button type="button" className={cn(ui.btnSecondary, "h-10 px-4 text-sm")} onClick={() => void selectAllResults()}>
-                <ListChecks size={16} aria-hidden="true" /> Selecionar todos os resultados
-              </button>
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-3 empty:hidden mt-4">
+            <div className="flex flex-wrap items-center gap-3">
+              {showFullResults && <p role="status" className="text-sm font-medium tabular-nums text-muted-foreground">
+                {filteredCount?.total !== undefined ? `${formatNumberBR(filteredCount.total)} ${filteredCount.total === 1 ? "lead encontrado" : "leads encontrados"}`
+                  : filteredCount ? "Total indisponível" : "Contando resultados…"}
+              </p>}
+              {isRemote && (activeTotal > 0 || page?.next) && (
+                <button type="button" className={cn(ui.btnSecondary, "h-10 px-4 text-sm")} onClick={() => void selectAllResults()}>
+                  <ListChecks size={16} aria-hidden="true" /> Selecionar todos os resultados
+                </button>
+              )}
+            </div>
+            <Select
+              ariaLabel="Leads por página"
+              value={String(pageSize)}
+              onChange={(value) => {
+                const size = Number(value);
+                if (size === 5 || size === 10 || size === 25 || size === 50) {
+                  setPageSize(size);
+                  setCursors([undefined]);
+                  setCurrentPage(1);
+                  savePreferences({ pageSize: size });
+                }
+              }}
+              options={[
+                { value: "5", label: "5 por página" },
+                { value: "10", label: "10 por página" },
+                { value: "25", label: "25 por página" },
+                { value: "50", label: "50 por página" },
+              ]}
+              align="right"
+              triggerClassName="h-10 min-w-[152px] rounded-xl text-sm"
+            />
           </div>
         </fieldset>
 
