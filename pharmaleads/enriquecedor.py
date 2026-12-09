@@ -69,6 +69,7 @@ class ContatoSite:
     whatsapp_link: str
     redes_sociais: dict[str, str]
     cnpj: str = ''
+    whatsapp_links: tuple[str, ...] = ()
 
 
 def url_publica(url: str) -> bool:
@@ -125,13 +126,21 @@ def whatsapp_do_site(url: str) -> str:
     return ''
 
 
+def _whatsapps(links: list[str], texto: str = '') -> tuple[str, ...]:
+    from .whatsapp_check import published
+    found = []
+    numbers = set()
+    for link in [*links, *WHATSAPP_URL.findall(texto or '')]:
+        phone = published(link)
+        if phone and phone not in numbers:
+            numbers.add(phone)
+            found.append(link)
+    return tuple(found[:10])
+
+
 def _whatsapp(links: list[str], texto: str = '') -> str:
-    for link in links:
-        host = (urlsplit(link).hostname or '').lower()
-        if host in ('wa.me', 'api.whatsapp.com', 'web.whatsapp.com', 'whatsapp.com'):
-            return link
-    match = WHATSAPP_URL.search(texto or '')
-    return match.group(0) if match else ''
+    found = _whatsapps(links, texto)
+    return found[0] if found else ''
 
 
 def _redes(links: list[str]) -> dict[str, str]:
@@ -148,7 +157,7 @@ def _coletar_estatico(lead: dict) -> ContatoSite | None:
     """Estágio 1 leve: HTTP seguro por IP público + BeautifulSoup antes de abrir Chromium."""
     direto = whatsapp_do_site(str(lead.get('site', '')))
     if direto:
-        return ContatoSite(chave=lead['chave'], emails=(), whatsapp_link=direto, redes_sociais={}, cnpj='')
+        return ContatoSite(chave=lead['chave'], emails=(), whatsapp_link=direto, redes_sociais={}, cnpj='', whatsapp_links=(direto,))
     try:
         from .buscar_emails_sites import baixar, dominio, extrair_dom, normalizar
     except ImportError:
@@ -167,35 +176,35 @@ def _coletar_estatico(lead: dict) -> ContatoSite | None:
     links = [urljoin_safe(base, href) for href in brutos]
     links = [link for link in links if link]
     emails = _emails(texto, links)
-    whatsapp = _whatsapp(links, html)
+    whatsapp_links = _whatsapps(links, html)
+    whatsapp = whatsapp_links[0] if whatsapp_links else ""
     redes = _redes(links)
     cnpj = unico_publicado(texto)
-    if not emails or not whatsapp:
-        contato_url = next(
-            (href for href in links
-             if url_publica(href) and dominio(href) == host and PAGINAS_CONTATO.search(urlsplit(href).path)),
-            '',
-        )
-        if contato_url:
-            try:
-                base2, html2 = baixar(contato_url, host)
-                if html2:
-                    texto2, brutos2 = extrair_dom(html2)
-                    links2 = [link for link in (urljoin_safe(base2, h) for h in brutos2) if link]
-                    if not emails:
-                        emails = _emails(texto2, links2)
-                    if not whatsapp:
-                        whatsapp = _whatsapp(links2, html2)
-                    for rede, link_rede in _redes(links2).items():
-                        redes.setdefault(rede, link_rede)
-                    if not cnpj:
-                        cnpj = unico_publicado(texto2)
-            except Exception:
-                pass
+    contato_url = next(
+        (href for href in links
+         if url_publica(href) and dominio(href) == host and PAGINAS_CONTATO.search(urlsplit(href).path)),
+        '',
+    )
+    if contato_url:
+        try:
+            base2, html2 = baixar(contato_url, host)
+            if html2:
+                texto2, brutos2 = extrair_dom(html2)
+                links2 = [link for link in (urljoin_safe(base2, h) for h in brutos2) if link]
+                if not emails:
+                    emails = _emails(texto2, links2)
+                whatsapp_links = _whatsapps([*whatsapp_links, *links2], html2)
+                whatsapp = whatsapp_links[0] if whatsapp_links else ""
+                for rede, link_rede in _redes(links2).items():
+                    redes.setdefault(rede, link_rede)
+                if not cnpj:
+                    cnpj = unico_publicado(texto2)
+        except Exception:
+            pass
     if not emails and not whatsapp:
         return None
     return ContatoSite(chave=lead['chave'], emails=emails, whatsapp_link=whatsapp,
-                       redes_sociais=redes, cnpj=cnpj)
+                       redes_sociais=redes, cnpj=cnpj, whatsapp_links=whatsapp_links)
 
 
 def urljoin_safe(base: str, href: str) -> str:
@@ -278,34 +287,34 @@ def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
                     try:
                         texto, links = await extrair_pagina(pagina, lead['site'])
                         emails = _emails(texto, links)
-                        whatsapp = _whatsapp(links, texto)
+                        whatsapp_links = _whatsapps(links, texto)
+                        whatsapp = whatsapp_links[0] if whatsapp_links else ""
                         redes = _redes(links)
                         cnpj = unico_publicado(texto)
-                        if not emails or not whatsapp:
-                            host_inicial = (urlsplit(lead['site']).hostname or '').lower().removeprefix('www.')
-                            contato_url = next(
-                                (href for href in links
-                                 if url_publica(href)
-                                 and (urlsplit(href).hostname or '').lower().removeprefix('www.') == host_inicial
-                                 and PAGINAS_CONTATO.search(urlsplit(href).path)),
-                                '',
-                            )
-                            if contato_url:
-                                try:
-                                    texto2, links2 = await extrair_pagina(pagina, contato_url)
-                                    if not emails:
-                                        emails = _emails(texto2, links2)
-                                    if not whatsapp:
-                                        whatsapp = _whatsapp(links2, texto2)
-                                    for rede, link_rede in _redes(links2).items():
-                                        redes.setdefault(rede, link_rede)
-                                    if not cnpj:
-                                        cnpj = unico_publicado(texto2)
-                                except Exception:
-                                    pass
+                        host_inicial = (urlsplit(lead['site']).hostname or '').lower().removeprefix('www.')
+                        contato_url = next(
+                            (href for href in links
+                             if url_publica(href)
+                             and (urlsplit(href).hostname or '').lower().removeprefix('www.') == host_inicial
+                             and PAGINAS_CONTATO.search(urlsplit(href).path)),
+                            '',
+                        )
+                        if contato_url:
+                            try:
+                                texto2, links2 = await extrair_pagina(pagina, contato_url)
+                                if not emails:
+                                    emails = _emails(texto2, links2)
+                                whatsapp_links = _whatsapps([*whatsapp_links, *links2], texto2)
+                                whatsapp = whatsapp_links[0] if whatsapp_links else ""
+                                for rede, link_rede in _redes(links2).items():
+                                    redes.setdefault(rede, link_rede)
+                                if not cnpj:
+                                    cnpj = unico_publicado(texto2)
+                            except Exception:
+                                pass
                         return ContatoSite(
                             chave=lead['chave'], emails=emails,
-                            whatsapp_link=whatsapp, redes_sociais=redes, cnpj=cnpj,
+                            whatsapp_link=whatsapp, redes_sociais=redes, cnpj=cnpj, whatsapp_links=whatsapp_links,
                         )
                     except Exception:
                         # A falha de um site não encerra a rodada.

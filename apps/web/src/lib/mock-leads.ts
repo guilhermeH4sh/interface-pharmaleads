@@ -1,5 +1,5 @@
 import { parseLeadEmails, type EmailAvailability } from "./email";
-import type { WhatsAppVerification } from "./whatsapp";
+import type { WhatsAppVerification, WhatsAppAttempt } from "./whatsapp";
 
 /**
  * Módulo de dados mockados e serviços assíncronos no formato Supabase
@@ -35,6 +35,7 @@ export interface LeadItem {
   link?: string;
   whatsappLink?: string;
   whatsappPublicado?: string;
+  whatsappConsultas?: WhatsAppAttempt[];
   whatsappVerificacao?: WhatsAppVerification;
   ultimaColeta?: string;
   dataCriacao?: string;

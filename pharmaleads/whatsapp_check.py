@@ -6,7 +6,7 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit, parse_qs, quote
 from urllib.request import Request, build_opener
 
@@ -35,10 +35,56 @@ def published(link):
     return None
 
 
+def candidates(row):
+    """Candidatos com evidência, seguidos dos telefones cadastrados, sem duplicatas."""
+    raw = row.get('dados_brutos') or {}
+    evidence = raw.get('enriquecimento_site') or {}
+    found = []
+
+    def add(phone, source, url=None):
+        if phone and all(item['numero'] != phone for item in found):
+            found.append({'numero': phone, 'origem': source, 'url_origem': url})
+
+    for link in [evidence.get('whatsapp_link'), *(evidence.get('whatsapp_links') or []), row.get('site')]:
+        if isinstance(link, str):
+            add(published(link), 'site_publicado', row.get('site') or link)
+    for field in ('telefone_normalizado', 'telefone'):
+        add(number(row.get(field)), 'telefone_cadastrado', row.get('link'))
+    verification = row.get('whatsapp_verificacao') or {}
+    add(number(verification.get('numero')), verification.get('origem', 'verificacao_anterior'),
+        verification.get('url_origem'))
+    return found[:10]
+
+
 def candidate(row):
-    # Ignora links antigos gerados a partir do telefone, sem evidência no site.
-    evidence = (row.get('dados_brutos') or {}).get('enriquecimento_site') or {}
-    return published(evidence.get('whatsapp_link')) or number(row.get('telefone_normalizado') or row.get('telefone'))
+    found = candidates(row)
+    return found[0]['numero'] if found else None
+
+
+def pending_candidates(row, *, retry_days=30, confirmed_days=90, now=None):
+    now = now or datetime.now(timezone.utc)
+    verification = row.get('whatsapp_verificacao') or {}
+    if verification.get('estado') == 'confirmado' and verification.get('metodo') not in ('zapi', 'evolution'):
+        return []
+    attempts = {a.get('numero'): a for a in (row.get('dados_brutos') or {}).get('whatsapp_consultas', [])
+                if isinstance(a, dict)}
+    if verification.get('numero'):
+        attempts.setdefault(verification['numero'], verification)
+    pending = []
+    for item in candidates(row):
+        previous = attempts.get(item['numero'], {})
+        days = confirmed_days if previous.get('estado') == 'confirmado' else retry_days
+        interval = timedelta(hours=1) if previous.get('estado') == 'inconclusivo' else timedelta(days=days)
+        try:
+            when = datetime.fromisoformat(previous.get('verificado_em', '').replace('Z', '+00:00'))
+            recent = now - when.astimezone(timezone.utc) < interval
+        except (ValueError, TypeError, AttributeError):
+            recent = False
+        if verification.get('estado') == 'confirmado' and item['numero'] == verification.get('numero') and recent:
+            return []
+        if not recent:
+            pending.append(item)
+    return pending
 
 
 class ZApi:
@@ -143,117 +189,146 @@ def escolher_provedor(nome: str = 'auto'):
     return ZApi()
 
 
-def rows_for_check(db, limit=100, *, only_mobile=False):
-    params = {'select': 'chave,telefone,telefone_normalizado,dados_brutos,whatsapp_verificacao',
-              'whatsapp_verificacao': 'is.null', 'order': 'chave.asc', 'limit': '250'}
+def rows_for_check(db, limit=100, *, only_mobile=False, retry_days=30, confirmed_days=90, deadline=None):
+    base = {'select': 'chave,telefone,telefone_normalizado,site,link,dados_brutos,whatsapp_verificacao',
+            'order': 'chave.asc', 'limit': '250'}
     if only_mobile:
-        params['celular'] = 'eq.1'
-    found = 0
-    while True:
-        rows = db._requisicao(parametros=params)
-        if not rows:
-            break
-        for row in rows:
-            if candidate(row):
-                yield row
-                found += 1
-                if limit and found >= limit:
+        base['celular'] = 'eq.1'
+    selected = set()
+    # Primeiro os links publicados, depois os demais contatos. Cada fase usa paginação pela chave.
+    for published_first in (True, False):
+        params = dict(base)
+        if published_first:
+            params['dados_brutos->enriquecimento_site->>whatsapp_link'] = 'like.https://*'
+        while len(selected) < (limit or 5000):
+            if deadline is not None and time.monotonic() >= deadline:
+                return
+            rows = db._requisicao(parametros=params)
+            if not rows:
+                break
+            for row in rows:
+                if deadline is not None and time.monotonic() >= deadline:
                     return
-        params['chave'] = 'gt.' + rows[-1]['chave']
+                if row['chave'] not in selected and pending_candidates(row, retry_days=retry_days, confirmed_days=confirmed_days):
+                    selected.add(row['chave'])
+                    yield row
+                    if len(selected) >= (limit or 5000):
+                        return
+            params['chave'] = 'gt.' + rows[-1]['chave']
 
 
-def run(db, provider, rows, *, limit=100, seconds=300, delay=1.0):
-    totals = dict(consultados=0, confirmados=0, indisponiveis=0, gravados=0, conflitos=0, erros=0)
-    cache: dict[str, bool] = {}
+def run(db, provider, rows, *, limit=100, seconds=300, delay=1.0, retry_days=30, confirmed_days=90):
+    totals = dict(consultados=0, confirmados=0, indisponiveis=0, gravados=0, conflitos=0, erros=0,
+                  inconclusivos=0, candidatos=0)
     deadline = time.monotonic() + seconds
-    metodo = getattr(provider, 'metodo', 'zapi')
-    batch_fn = getattr(provider, 'check_batch', None)
-
-    buffered = list(rows) if limit == 0 else []
-    if limit > 0:
-        for index, row in enumerate(rows):
-            if index >= limit:
-                break
-            buffered.append(row)
-
-    if callable(batch_fn) and buffered:
-        pendentes_nums = []
-        vistos = set()
-        for row in buffered:
-            if row.get('whatsapp_verificacao') is not None:
-                continue
-            p = candidate(row)
-            if p and p not in vistos:
-                vistos.add(p)
-                pendentes_nums.append(p)
-        for i in range(0, len(pendentes_nums), 25):
-            if time.monotonic() >= deadline:
-                break
-            chunk = pendentes_nums[i:i + 25]
-            try:
-                res = batch_fn(chunk)
-                cache.update(res)
-                totals['consultados'] += len(res)
-            except Exception:
-                totals['erros'] += 1
-                break
-            if i + 25 < len(pendentes_nums) and delay > 0:
-                time.sleep(delay)
-
-    for row in buffered:
+    method = getattr(provider, 'metodo', 'zapi')
+    buffered = []
+    for row in rows:
+        pending = pending_candidates(row, retry_days=retry_days, confirmed_days=confirmed_days)
+        if pending:
+            buffered.append((row, pending))
+        if len(buffered) >= (limit or 5000) or time.monotonic() >= deadline:
+            break
+    phones = list(dict.fromkeys(item['numero'] for _, pending in buffered for item in pending))
+    totals['candidatos'] = len(phones)
+    cache = {}
+    batch = getattr(provider, 'check_batch', None)
+    size = 25 if callable(batch) else 1
+    for offset in range(0, len(phones), size):
         if time.monotonic() >= deadline:
             break
-        if row.get('whatsapp_verificacao') is not None:
-            continue
-        phone = candidate(row)
-        if not phone:
-            continue
-        if phone not in cache:
-            if callable(batch_fn):
-                continue
-            try:
-                cache[phone] = provider.check(phone)
-                if type(cache[phone]) is not bool:
-                    raise ValueError()
-                totals['consultados'] += 1
-            except Exception:
-                totals['erros'] += 1
-                break
-            if delay > 0:
-                time.sleep(delay)
-        if time.monotonic() >= deadline:
-            break
-        verification = {'numero': phone, 'estado': 'confirmado' if cache[phone] else 'indisponivel',
-                        'verificado_em': datetime.now(timezone.utc).isoformat(), 'metodo': metodo}
-        params = {'chave': 'eq.' + row['chave'], 'whatsapp_verificacao': 'is.null', 'select': 'chave'}
-        # Protege alterações concorrentes no telefone e na evidência publicada.
-        evidence = (row.get('dados_brutos') or {}).get('enriquecimento_site') or {}
-        for field, value in (('telefone', row.get('telefone')), ('telefone_normalizado', row.get('telefone_normalizado')),
-                             ('dados_brutos->enriquecimento_site->>whatsapp_link', evidence.get('whatsapp_link'))):
-            params[field] = 'is.null' if value is None else 'eq.' + value
+        chunk = phones[offset:offset + size]
+        checked_at = datetime.now(timezone.utc).isoformat()
         try:
-            saved = db._requisicao('PATCH', params, {'whatsapp_verificacao': verification}, prefer='return=representation')
+            results = batch(chunk) if callable(batch) else {chunk[0]: provider.check(chunk[0])}
+            if set(results) != set(chunk) or any(type(value) is not bool for value in results.values()):
+                raise ValueError('Resposta inconclusiva.')
+            for phone, exists in results.items():
+                cache[phone] = {'estado': 'confirmado' if exists else 'indisponivel',
+                                'verificado_em': checked_at, 'metodo': method}
+            totals['consultados'] += len(results)
+        except Exception:
+            totals['erros'] += 1
+            for phone in chunk:
+                cache[phone] = {'estado': 'inconclusivo', 'verificado_em': checked_at,
+                                'metodo': method, 'motivo': 'falha_provedor'}
+            break
+        if offset + size < len(phones) and delay > 0:
+            time.sleep(min(delay, max(0, deadline - time.monotonic())))
+
+    # Salva também os resultados completos anteriores ao timeout ou à falha de um lote.
+    for row, pending in buffered:
+        raw = row.get('dados_brutos') or {}
+        history = {a.get('numero'): a for a in raw.get('whatsapp_consultas', []) if isinstance(a, dict)}
+        changed = False
+        for item in pending:
+            if item['numero'] in cache:
+                history[item['numero']] = {**item, **cache[item['numero']]}
+                changed = True
+        if not changed:
+            continue
+        previous = row.get('whatsapp_verificacao')
+        known = dict(history)
+        if previous:
+            known.setdefault(previous.get('numero'), previous)
+        choices = candidates(row)
+        confirmed = next((known[item['numero']] for item in choices
+                          if known.get(item['numero'], {}).get('estado') == 'confirmado'), None)
+        all_negative = all(known.get(item['numero'], {}).get('estado') == 'indisponivel' for item in choices)
+        verification = confirmed or (known[choices[0]['numero']] if all_negative else previous)
+        recent = sorted(history.values(), key=lambda item: item.get('verificado_em', ''), reverse=True)[:20]
+        payload = {'dados_brutos': {**raw, 'whatsapp_consultas': recent}}
+        if verification:
+            payload['whatsapp_verificacao'] = verification
+        params = {'chave': 'eq.' + row['chave'], 'select': 'chave'}
+        # Comparação otimista preserva confirmações manuais e enriquecimentos concorrentes.
+        for field in ('whatsapp_verificacao', 'dados_brutos', 'telefone', 'telefone_normalizado', 'site'):
+            value = row.get(field)
+            params[field] = 'is.null' if value is None else 'eq.' + (
+                json.dumps(value, ensure_ascii=False) if isinstance(value, dict) else value)
+        try:
+            saved = db._requisicao('PATCH', params, payload, prefer='return=representation')
             if not saved:
                 totals['conflitos'] += 1
                 continue
             totals['gravados'] += 1
-            totals['confirmados' if cache[phone] else 'indisponiveis'] += 1
+            if verification and verification != previous:
+                totals['confirmados' if verification['estado'] == 'confirmado' else 'indisponiveis'] += 1
+            if any(cache.get(item['numero'], {}).get('estado') == 'inconclusivo' for item in pending):
+                totals['inconclusivos'] += 1
         except Exception:
             totals['erros'] += 1
             break
     return totals
 
 
+def run_configured_check():
+    """Etapa opcional ao fim da coleta, habilitada pela configuração exclusiva."""
+    if os.environ.get('PHARMALEADS_WHATSAPP_CHECK_ENABLED', 'false').lower() != 'true':
+        return None
+    try:
+        db = Supabase()
+        if not db.modo_usuario:
+            raise ErroPharmaLeads('Use o usuário autorizado do PharmaLeads.')
+        provider = escolher_provedor()
+        deadline = time.monotonic() + 120
+        return run(db, provider, rows_for_check(db, 500, deadline=deadline), limit=500, seconds=120)
+    except Exception:
+        return {'erros': 1, 'motivo': 'configuracao_ou_provedor_indisponivel'}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--apply', action='store_true', help='Consulta Z-API/Evolution e grava somente whatsapp_verificacao.')
+    parser.add_argument('--apply', action='store_true', help='Consulta Z-API/Evolution e grava resultado e histórico por número.')
     parser.add_argument('--provider', choices=('auto', 'evolution', 'zapi'), default='auto')
     parser.add_argument('--limit', type=int, default=100, help='Máximo de leads por execução (0 = todos até 5000/tempo).')
     parser.add_argument('--delay', type=float, default=1.0, help='Intervalo entre consultas/lotes em segundos (>= 0.2).')
     parser.add_argument('--seconds', type=int, default=300, help='Prazo máximo em segundos (10..3600).')
-    parser.add_argument('--somente-celular', action='store_true', help='Prioriza leads marcados como celular.')
+    parser.add_argument('--somente-celular', action='store_true', help='Restringe a leads marcados como celular.')
+    parser.add_argument('--retry-days', type=int, default=30, help='Reconsulta negativas após este número de dias.')
+    parser.add_argument('--confirmed-days', type=int, default=90, help='Revalida confirmações automáticas após este número de dias.')
     args = parser.parse_args()
-    if not 0 <= args.limit <= 5000 or args.delay < 0.2 or not 10 <= args.seconds <= 3600:
+    if not 1 <= args.retry_days <= 365 or not 1 <= args.confirmed_days <= 365 or not 0 <= args.limit <= 5000 or args.delay < 0.2 or not 10 <= args.seconds <= 3600:
         parser.error('Parâmetros fora dos limites: limit 0..5000, delay >= 0.2, seconds 10..3600.')
     try:
         if args.apply and os.environ.get('PHARMALEADS_WHATSAPP_CHECK_ENABLED', 'false').lower() != 'true':
@@ -262,8 +337,8 @@ def main():
         db = Supabase()
         if not db.modo_usuario:
             raise ErroPharmaLeads('Use somente o usuário autorizado do banco PharmaLeads.')
-        rows = rows_for_check(db, args.limit, only_mobile=args.somente_celular)
-        result = run(db, provider, rows, limit=args.limit, seconds=args.seconds, delay=args.delay) if args.apply else {
+        rows = rows_for_check(db, args.limit, only_mobile=args.somente_celular, retry_days=args.retry_days, confirmed_days=args.confirmed_days, deadline=time.monotonic() + args.seconds)
+        result = run(db, provider, rows, limit=args.limit, seconds=args.seconds, delay=args.delay, retry_days=args.retry_days, confirmed_days=args.confirmed_days) if args.apply else {
             'candidatos': sum(1 for _ in rows), 'simulacao': True,
         }
         print(json.dumps(result), flush=True)

@@ -87,10 +87,10 @@ def enrich_local_sites(local: Banco, site_cache: dict[str, tuple | None], check)
         if url in site_cache:
             cached = site_cache[url]
             if cached is not None:
-                emails, whatsapp_link, redes = cached
+                emails, whatsapp_link, redes, whatsapp_links = cached
                 enriched += int(local.registrar_enriquecimento(ContatoSite(
                     chave=lead['chave'], emails=emails,
-                    whatsapp_link=whatsapp_link, redes_sociais=redes, cnpj='',
+                    whatsapp_link=whatsapp_link, redes_sociais=redes, cnpj='', whatsapp_links=whatsapp_links,
                 )))
         else:
             grupos.setdefault(url, []).append({**lead, 'site': url})
@@ -102,13 +102,13 @@ def enrich_local_sites(local: Banco, site_cache: dict[str, tuple | None], check)
         for lead0, contato in zip(ineditos, pool.map(_coletar_estatico, ineditos)):
             url = lead0['site']
             if contato is not None:
-                site_cache[url] = (contato.emails, contato.whatsapp_link, dict(contato.redes_sociais))
+                site_cache[url] = (contato.emails, contato.whatsapp_link, dict(contato.redes_sociais), contato.whatsapp_links)
                 enriched += int(local.registrar_enriquecimento(contato))
                 for extra in grupos[url][1:]:
                     enriched += int(local.registrar_enriquecimento(ContatoSite(
                         chave=extra['chave'], emails=contato.emails,
                         whatsapp_link=contato.whatsapp_link,
-                        redes_sociais=dict(contato.redes_sociais), cnpj='',
+                        redes_sociais=dict(contato.redes_sociais), cnpj='', whatsapp_links=contato.whatsapp_links,
                     )))
             else:
                 site_cache[url] = None
@@ -240,6 +240,11 @@ def main() -> int:
     try:
         store = ScraperStore(os.environ.get('CRON_DATABASE_PASSWORD', ''))
         result = run(store, city=args.city)
+        if result['processed'] and not result.get('stopped'):
+            from .whatsapp_check import run_configured_check
+            whatsapp_result = run_configured_check()
+            if whatsapp_result is not None:
+                log('whatsapp_finished', **whatsapp_result)
         return int(result['failed'] > 0 or bool(result.get('stopped')))
     except Exception as exc:
         # Drivers podem incluir DSN/host nas exceções. Não registrar sua mensagem.

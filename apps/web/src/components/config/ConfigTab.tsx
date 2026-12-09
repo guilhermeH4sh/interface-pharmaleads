@@ -1,10 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Settings, Database, Check, Clock, RotateCcw } from "lucide-react";
 import { ui } from "../../lib/ui";
 import { cn } from "../../lib/utils";
 import { savePreferences } from "../../lib/preferences";
 
-export function ConfigTab() {
+import { fetchWhatsAppProgress, type SupabaseSession, type WhatsAppProgress } from "../../lib/backend";
+
+export function ConfigTab({ session }: { session?: SupabaseSession | null }) {
+  const [progress, setProgress] = useState<WhatsAppProgress>();
+  const [progressError, setProgressError] = useState("");
+  const [progressVersion, setProgressVersion] = useState(0);
+  useEffect(() => {
+    if (!session) return;
+    const controller = new AbortController();
+    fetchWhatsAppProgress(session, controller.signal).then(summary => {
+      if (!controller.signal.aborted) { setProgress(summary); setProgressError(""); }
+    }).catch(() => {
+      if (!controller.signal.aborted) setProgressError("Não foi possível atualizar o progresso de WhatsApp.");
+    });
+    return () => controller.abort();
+  }, [session, progressVersion]);
   const [resetDone, setResetDone] = useState(false);
 
   function resetLocalPreferences() {
@@ -29,6 +44,26 @@ export function ConfigTab() {
           <p>O controle de quantidade de leads por página fica diretamente na aba <strong className="text-foreground">Leads</strong>.</p>
         </div>
       </section>
+      {session && <section className={cn(ui.card, "p-6 space-y-4")} aria-label="Progresso de WhatsApp">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className={ui.cardTitle}>Verificação de WhatsApp</h3>
+          <button type="button" className={cn(ui.btnSecondary, "min-h-11 px-4 text-sm")}
+            onClick={() => setProgressVersion(value => value + 1)}>Atualizar progresso</button>
+        </div>
+        {progress && <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+          {([
+            ["Confirmados", progress.confirmados], ["Leads consultados", progress.consultados],
+            ["Sem consulta", progress.sem_consulta], ["Indisponíveis", progress.indisponiveis],
+            ["Com consulta inconclusiva", progress.inconclusivos],
+          ] as const).map(([label, value]) => <div key={label} className="rounded-xl bg-surface p-3 border border-border">
+            <dt className="text-muted-foreground">{label}</dt><dd className="font-bold text-lg">{value.toLocaleString("pt-BR")}</dd>
+          </div>)}
+        </dl>}
+        {progressError ? <p role="alert" className="text-sm text-muted-foreground">{progressError}</p>
+          : !progress && <p role="status">Carregando progresso…</p>}
+        <p className="text-xs text-muted-foreground">Cada número mantém sua última consulta. Falhas podem ser tentadas novamente após 1 hora,
+          negativas após 30 dias e confirmações automáticas após 90 dias. A confirmação manual é preservada.</p>
+      </section>}
       <section className={cn(ui.card, "p-6 flex flex-wrap items-center justify-between gap-4")}>
         <div>
           <h3 className={ui.cardTitle}><RotateCcw size={18} className="text-brand" />Preferências locais</h3>

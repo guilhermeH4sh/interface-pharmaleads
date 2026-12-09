@@ -186,7 +186,7 @@ export function LeadDetailsModal({ lead, onClose, onChangeStatus, onAddToCrm, on
                     onChange={event => { setNumberDraft({ id: lead.id, value: event.target.value }); setTestedNumber(undefined); }} />
                 </label>}
                 <p className="text-sm font-medium text-foreground">
-                  {matchesVerification && verification?.estado === "confirmado" ? "WhatsApp confirmado manualmente"
+                  {matchesVerification && verification?.estado === "confirmado" ? (verification?.metodo === "zapi" || verification?.metodo === "evolution" ? "WhatsApp confirmado automaticamente" : "WhatsApp confirmado manualmente")
                     : matchesVerification && verification?.estado === "indisponivel" ? "WhatsApp indisponível na última verificação"
                     : candidate && candidate === lead.whatsappPublicado ? "WhatsApp publicado no site, aguardando confirmação"
                     : "Número não verificado no WhatsApp"}
@@ -214,6 +214,23 @@ export function LeadDetailsModal({ lead, onClose, onChangeStatus, onAddToCrm, on
               </div>
             )}
           </div>
+
+          {Boolean(lead.whatsappConsultas?.length) && (
+            <div className="p-3.5 rounded-xl bg-surface border border-border md:col-span-2">
+              <h3 className="text-xs font-semibold text-foreground mb-2">Últimas consultas de WhatsApp</h3>
+              <ul className="space-y-2 text-xs">
+                {lead.whatsappConsultas?.map(attempt => (
+                  <li key={attempt.numero} className="border-t border-border pt-2">
+                    <p className="font-medium">{formatPhone(attempt.numero)} · {attempt.estado === "confirmado" ? "Conta encontrada"
+                      : attempt.estado === "indisponivel" ? "Conta não encontrada" : "Consulta inconclusiva"}</p>
+                    <p className="text-muted-foreground">{attempt.origem === "site_publicado" ? "Número publicado no site"
+                      : attempt.origem === "telefone_cadastrado" ? "Telefone cadastrado" : "Verificação anterior"}
+                      {Number.isFinite(Date.parse(attempt.verificado_em)) && ` · ${new Date(attempt.verificado_em).toLocaleString("pt-BR")}`}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Endereço Completo */}
           <div className="p-3.5 rounded-xl bg-surface border border-border md:col-span-2">

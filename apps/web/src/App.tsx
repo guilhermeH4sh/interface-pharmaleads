@@ -502,7 +502,7 @@ export function PlatformDashboard({ initialSession, onSignOut }: { initialSessio
           )}
 
           {activeTab === "config" && (
-            <ConfigTab />
+            <ConfigTab session={supabaseSession} />
           )}
 
           {activeTab === "relatorios" && dataSourceMode === "supabase" && supabaseSession && (

@@ -249,6 +249,10 @@ def main() -> int:
                 if erro_sync is not None:
                     print(f'Falha ao gravar no Supabase: {_sanitizar_erro(erro_sync, proxies)}', file=sys.stderr)
                     return FALHA_SINCRONIZACAO
+                from .whatsapp_check import run_configured_check
+                whatsapp_result = run_configured_check()
+                if whatsapp_result is not None:
+                    print(json.dumps({'whatsapp': whatsapp_result}), flush=True)
                 rotulo_final = 'Coleta parcial' if parcial else 'Coleta concluída'
                 print(f'{rotulo_final}: {novos} novos, {existentes} atualizados; '
                       f'{enriquecidos} enriquecidos; {enviados} enviados, '

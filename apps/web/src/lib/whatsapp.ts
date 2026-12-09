@@ -4,6 +4,9 @@ export interface WhatsAppVerification {
   numero: string;
   estado: WhatsAppState;
   verificado_em: string;
+  metodo?: string;
+  origem?: string;
+  url_origem?: string | null;
 }
 
 export function normalizeWhatsAppNumber(phone?: string) {
@@ -29,3 +32,12 @@ export function publishedWhatsAppNumber(link?: string) {
 }
 
 export const whatsAppUrl = (number: string) => `https://wa.me/${number}`;
+
+export interface WhatsAppAttempt {
+  numero: string;
+  estado: WhatsAppState | "inconclusivo";
+  verificado_em: string;
+  metodo?: string;
+  origem?: string;
+  motivo?: string;
+}

@@ -250,10 +250,11 @@ class Banco:
             brutos['cnpj_origem'] = antigo['site']
             brutos['cnpj_confianca'] = 'media_site_vinculado_maps'
         elif (novo_email == antigo['emails'] and novo_whatsapp == antigo['whatsapp_link']
-              and not contato.redes_sociais):
+              and not contato.redes_sociais and not contato.whatsapp_links):
             return False
         brutos['enriquecimento_site'] = {
             'emails': list(contato.emails), 'whatsapp_link': contato.whatsapp_link,
+            'whatsapp_links': list(contato.whatsapp_links),
             'redes_sociais': contato.redes_sociais, 'verificado_em': _agora(),
         }
         score = sum(bool(x) for x in (antigo['telefone'], antigo['site'], novo_email))

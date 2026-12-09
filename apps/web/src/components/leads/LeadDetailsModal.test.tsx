@@ -78,3 +78,16 @@ test("exibe e-mails do Supabase em links individuais, sem duplicatas", () => {
   expect(screen.getByRole("link", { name: "vendas@farmacia.com.br" })).toHaveAttribute("href", "mailto:vendas@farmacia.com.br");
   expect(within(screen.getByText("E-mail").parentElement!).queryByText("Não informado")).not.toBeInTheDocument();
 });
+
+
+test("distingue confirmação automática e exibe falhas por número", () => {
+  const lead = leadWithEmails("", { whatsapp_consultas: [
+    { numero: "554133334444", estado: "inconclusivo", origem: "site_publicado", verificado_em: "2026-12-09T10:00:00Z" },
+  ] });
+  lead.whatsappVerificacao = { numero: "5541999998888", estado: "confirmado", metodo: "evolution", verificado_em: "2026-12-09T10:00:00Z" };
+  lead.whatsappLink = "https://wa.me/5541999998888";
+  render(<LeadDetailsModal lead={lead} onClose={vi.fn()} />);
+  expect(screen.getByText("WhatsApp confirmado automaticamente")).toBeInTheDocument();
+  expect(screen.getByText(/Consulta inconclusiva/)).toBeInTheDocument();
+  expect(screen.getByText(/Número publicado no site/)).toBeInTheDocument();
+});

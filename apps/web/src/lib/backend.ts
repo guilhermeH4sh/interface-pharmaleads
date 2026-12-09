@@ -28,6 +28,7 @@ const SUPABASE_LIST_COLUMNS = [
   "fonte_dados:dados_brutos->>fonte_dados",
   "enriquecimento_site:dados_brutos->enriquecimento_site",
   "whatsapp_verificacao",
+  "whatsapp_consultas:dados_brutos->whatsapp_consultas",
   "avaliacoes_recentes:dados_brutos->avaliacoes_recentes",
   "open_hours:dados_brutos->open_hours",
   "reviews_per_rating:dados_brutos->reviews_per_rating",
@@ -37,13 +38,13 @@ let whatsappColumnAvailable = true;
 
 function restoreLeadDetails({
   cnpj, cnpj_origem, cnpj_confianca, fonte_dados, enriquecimento_site, avaliacoes_recentes,
-  open_hours, reviews_per_rating, place_id, ...row
+  open_hours, reviews_per_rating, place_id, whatsapp_consultas, ...row
 }: Lead & NonNullable<Lead["dados_brutos"]>): Lead {
   return {
     ...row,
     dados_brutos: row.dados_brutos ?? {
       cnpj, cnpj_origem, cnpj_confianca, fonte_dados, enriquecimento_site, avaliacoes_recentes,
-      open_hours, reviews_per_rating, place_id,
+      open_hours, reviews_per_rating, place_id, whatsapp_consultas,
     },
   };
 }
@@ -813,6 +814,7 @@ export function mapRawLeadsToItems(rows: Lead[]): LeadItem[] {
         telefone: row.telefone || row.telefone_normalizado || "Não informado",
         whatsappLink: verifiedNumber ? whatsAppUrl(verifiedNumber) : undefined,
         whatsappVerificacao: verification,
+        whatsappConsultas: row.dados_brutos?.whatsapp_consultas,
         whatsappPublicado: publishedWhatsAppNumber(row.dados_brutos?.enriquecimento_site?.whatsapp_link),
         // Dados não contatados iniciam zerados nas métricas de Qualificados / Em contato / Respondido
         status: row.crm_included === false ? "Não contatado" : persistedCrmStatus || override?.status || "Não contatado",
@@ -975,4 +977,28 @@ export function paginateLeadItems(
     pageSize,
     totalPages,
   };
+}
+
+
+export interface WhatsAppProgress {
+  confirmados: number;
+  indisponiveis: number;
+  sem_consulta: number;
+  inconclusivos: number;
+  consultados: number;
+}
+
+export async function fetchWhatsAppProgress(session: SupabaseSession, signal: AbortSignal): Promise<WhatsAppProgress> {
+  const active = await validSupabaseSession(session);
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/whatsapp_resumo`, {
+    cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+    headers: { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${active.access_token}` },
+  });
+  if (!response.ok) throw new Error("Não foi possível carregar o progresso de WhatsApp.");
+  const [summary] = await response.json() as WhatsAppProgress[];
+  if (!summary || ![summary.confirmados, summary.indisponiveis, summary.sem_consulta, summary.inconclusivos, summary.consultados]
+    .every(value => Number.isSafeInteger(value) && value >= 0)) {
+    throw new Error("Progresso de WhatsApp indisponível.");
+  }
+  return summary;
 }
