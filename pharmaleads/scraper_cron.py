@@ -20,6 +20,7 @@ from .cobertura import priorizar_locais
 from .config import ErroPharmaLeads, SEGMENTOS_PADRAO
 from .enriquecedor import ContatoSite, _coletar_estatico, url_publica
 from .gerador import montar_consultas
+from .isolation import browser_environment
 from .scraper_store import ScraperStore
 
 
@@ -168,12 +169,7 @@ def run(store, *, city=None, group=None) -> dict:
                     command.extend(['-proxies', proxies])
                 log('city_started', city=name, queries=len(queries))
                 # O navegador não precisa das credenciais do banco ou do Render.
-                browser_env = {k: v for k, v in os.environ.items() if k.upper() in {
-                    'PATH', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP',
-                    'TMPDIR', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'LC_ALL', 'LD_LIBRARY_PATH',
-                    'PLAYWRIGHT_BROWSERS_PATH', 'SSL_CERT_FILE', 'SSL_CERT_DIR',
-                }}
-                browser_env['DISABLE_TELEMETRY'] = '1'
+                browser_env = browser_environment()
                 process = subprocess.Popen(command, env=browser_env, start_new_session=os.name == 'posix')
                 city_deadline = time.monotonic() + city_seconds
                 process_ok = False

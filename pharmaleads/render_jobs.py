@@ -177,7 +177,10 @@ class RenderJobs:
             ])
         except (ErroRender, KeyError):
             return {}
-        for log in (logs or {}).get('logs', []):
+        # A API pode devolver a página cronologicamente mesmo em consultas backward.
+        # Usa o evento mais recente, nunca uma contagem antiga dentro da mesma página.
+        for log in sorted((logs or {}).get('logs', []),
+                          key=lambda item: item.get('timestamp', ''), reverse=True):
             mensagem = log.get('message', '')
             if not mensagem.startswith(MARCADOR_JOB):
                 continue

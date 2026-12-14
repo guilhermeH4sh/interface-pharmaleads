@@ -231,31 +231,52 @@ class Banco:
 
     def registrar_enriquecimento(self, contato):
         """Mescla contatos públicos extraídos do site e agenda o upsert no Supabase."""
+        from .enriquecedor import emails_publicos, _redes, _whatsapps
         atual = self.con.execute('SELECT * FROM lugares WHERE chave=?', (contato.chave,)).fetchone()
         if not atual:
             return False
         antigo = dict(atual)
         emails = [x.strip() for x in antigo['emails'].split(',') if x.strip()]
-        for email in contato.emails:
-            if email not in emails:
+        emails_novos = emails_publicos(', '.join(contato.emails))
+        for email in emails_novos:
+            if email.casefold() not in {anterior.casefold() for anterior in emails}:
                 emails.append(email)
         novo_email = ', '.join(emails)
-        novo_whatsapp = contato.whatsapp_link or antigo['whatsapp_link']
+        links_novos = _whatsapps([contato.whatsapp_link, *contato.whatsapp_links])
+        redes_novas = _redes(list(contato.redes_sociais.values()))
+        novo_whatsapp = antigo['whatsapp_link'] or (links_novos[0] if links_novos else '')
         try:
             brutos = json.loads(antigo['dados_brutos'] or '{}')
         except (TypeError, ValueError):
             brutos = {}
+        if not isinstance(brutos, dict):
+            brutos = {}
+        evidencia = brutos.get('enriquecimento_site')
+        evidencia = evidencia if isinstance(evidencia, dict) else {}
+        emails_anteriores = evidencia.get('emails')
+        emails_anteriores = emails_anteriores if isinstance(emails_anteriores, list) else []
+        links_anteriores = evidencia.get('whatsapp_links')
+        links_anteriores = links_anteriores if isinstance(links_anteriores, list) else []
+        redes_anteriores = evidencia.get('redes_sociais')
+        redes_anteriores = redes_anteriores if isinstance(redes_anteriores, dict) else {}
+        links = _whatsapps([link for link in [evidencia.get('whatsapp_link'),
+                          *links_anteriores, *links_novos] if isinstance(link, str)])
+        emails_evidencia = list(dict.fromkeys(email.casefold() for email in emails_publicos(
+            ', '.join(email for email in [*emails_anteriores, *emails_novos] if isinstance(email, str)))))
+        redes = {**_redes([link for link in redes_anteriores.values() if isinstance(link, str)]),
+                 **redes_novas}
         if contato.cnpj and not brutos.get('cnpj'):
             brutos['cnpj'] = contato.cnpj
             brutos['cnpj_origem'] = antigo['site']
             brutos['cnpj_confianca'] = 'media_site_vinculado_maps'
         elif (novo_email == antigo['emails'] and novo_whatsapp == antigo['whatsapp_link']
-              and not contato.redes_sociais and not contato.whatsapp_links):
+              and not redes_novas and not links_novos):
             return False
         brutos['enriquecimento_site'] = {
-            'emails': list(contato.emails), 'whatsapp_link': contato.whatsapp_link,
-            'whatsapp_links': list(contato.whatsapp_links),
-            'redes_sociais': contato.redes_sociais, 'verificado_em': _agora(),
+            **evidencia,
+            'emails': emails_evidencia, 'whatsapp_link': links[0] if links else '',
+            'whatsapp_links': list(links),
+            'redes_sociais': redes, 'verificado_em': _agora(),
         }
         score = sum(bool(x) for x in (antigo['telefone'], antigo['site'], novo_email))
         with self.con:

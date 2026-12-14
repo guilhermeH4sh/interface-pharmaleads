@@ -13,6 +13,7 @@ from urllib.parse import unquote, urlsplit
 
 from .config import ErroPharmaLeads, pasta_dados
 from .cnpj import unico_publicado
+from .isolation import browser_environment
 
 EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 WHATSAPP_URL = re.compile(r"https?://(?:wa\.me/\d+|(?:api\.|web\.)?whatsapp\.com/send\?[^\s\"'<>]+)", re.I)
@@ -116,14 +117,9 @@ def _emails(texto: str, links: list[str]) -> tuple[str, ...]:
 
 def whatsapp_do_site(url: str) -> str:
     """Reconhece links WhatsApp informados diretamente no campo site do Maps."""
-    try:
-        partes = urlsplit((url or '').strip())
-        host = (partes.hostname or '').lower()
-        if partes.scheme == 'https' and host in ('wa.me', 'api.whatsapp.com', 'web.whatsapp.com', 'whatsapp.com'):
-            return url.strip()
-    except ValueError:
-        pass
-    return ''
+    from .whatsapp_check import published
+    url = (url or '').strip()
+    return url if published(url) else ''
 
 
 def _whatsapps(links: list[str], texto: str = '') -> tuple[str, ...]:
@@ -146,6 +142,8 @@ def _whatsapp(links: list[str], texto: str = '') -> str:
 def _redes(links: list[str]) -> dict[str, str]:
     saida: dict[str, str] = {}
     for link in links:
+        if not url_publica(link):
+            continue
         host = (urlsplit(link).hostname or '').lower()
         for rede, dominios in REDES.items():
             if rede not in saida and any(host == dominio or host.endswith('.' + dominio) for dominio in dominios):
@@ -248,7 +246,7 @@ def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
 
     async def coletar() -> list[ContatoSite]:
         async with async_playwright() as runtime:
-            navegador = await runtime.chromium.launch(headless=True)
+            navegador = await runtime.chromium.launch(headless=True, env=browser_environment())
             contexto = await navegador.new_context(user_agent=USER_AGENT,
                                                   service_workers='block')
             dns_cache: dict[tuple[str, int], bool] = {}

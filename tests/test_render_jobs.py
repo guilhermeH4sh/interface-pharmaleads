@@ -84,6 +84,19 @@ class TestRenderJobs(unittest.TestCase):
             run = self.cliente.status()
         self.assertEqual((run['conclusion'], run['failure_reason'], run['empty_rounds']), ('failure', 'empty', 3))
 
+    def test_progresso_usa_evento_mais_recente_independente_da_ordem_da_pagina(self):
+        logs = [
+            {'timestamp': '2026-12-14T02:10:00Z',
+             'message': MARCADOR_JOB + json.dumps({'new_supabase_leads': 750})},
+            {'timestamp': '2026-12-14T02:15:00Z',
+             'message': MARCADOR_JOB + json.dumps({'new_supabase_leads': 1040})},
+        ]
+        for ordered in (logs, list(reversed(logs))):
+            with patch.object(self.cliente, '_api', side_effect=[
+                    {'ownerId': 'tea-teste'}, {'logs': ordered}]):
+                progress = self.cliente._progresso(self.job, 5, 'completed')
+            self.assertEqual(progress['new_supabase_leads'], 1040)
+
     def test_cancelamento_e_corrida_com_termino_do_job(self):
         with patch.object(self.cliente, '_api', return_value=None) as api:
             self.assertEqual(self.cliente.cancelar(self.job)['status'], 'cancelling')
