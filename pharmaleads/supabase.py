@@ -101,8 +101,11 @@ class Supabase:
         except (URLError, OSError, ValueError, KeyError, TypeError):
             raise ErroPharmaLeads('Não foi possível autenticar no Supabase. Confira a conexão e a configuração local.') from None
 
-    def _requisicao(self, metodo='GET', parametros=None, dados=None, *, prefer=None):
-        url = self.endpoint + ('?' + urlencode(parametros) if parametros else '')
+    def _requisicao(self, metodo='GET', parametros=None, dados=None, *, prefer=None, recurso=None):
+        if recurso not in (None, 'pharmaleads_site_pilots', 'pharmaleads_site_pilot_items'):
+            raise ErroPharmaLeads('Recurso fora do PharmaLeads recusado.')
+        endpoint = self.endpoint if recurso is None else self.endpoint.rsplit('/', 1)[0] + '/' + recurso
+        url = endpoint + ('?' + urlencode(parametros) if parametros else '')
         headers = {'apikey': self.segredo, 'Accept': 'application/json', 'Accept-Profile': 'public'}
         if self.modo_usuario:
             self._autenticar()

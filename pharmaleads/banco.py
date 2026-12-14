@@ -265,18 +265,33 @@ class Banco:
             ', '.join(email for email in [*emails_anteriores, *emails_novos] if isinstance(email, str)))))
         redes = {**_redes([link for link in redes_anteriores.values() if isinstance(link, str)]),
                  **redes_novas}
+        fontes = evidencia.get('evidencias')
+        fontes = fontes if isinstance(fontes, list) else []
+        permitidos = {'email': set(emails_evidencia), 'whatsapp_link': set(links),
+                      'cnpj': {value for value in (contato.cnpj, brutos.get('cnpj')) if isinstance(value, str)},
+                      **{nome: {link} for nome, link in redes.items()}}
+        from .enriquecedor import url_publica
+        novas_fontes = []
+        for fonte in [*fontes, *contato.evidencias]:
+            if (isinstance(fonte, dict) and all(isinstance(fonte.get(campo), str) for campo in ('url', 'valor', 'campo'))
+                    and url_publica(fonte['url']) and fonte.get('valor') in permitidos.get(fonte.get('campo'), set())):
+                registro = {campo: fonte[campo] for campo in ('campo', 'valor', 'url')}
+                if registro not in novas_fontes:
+                    novas_fontes.append(registro)
         if contato.cnpj and not brutos.get('cnpj'):
             brutos['cnpj'] = contato.cnpj
             brutos['cnpj_origem'] = antigo['site']
             brutos['cnpj_confianca'] = 'media_site_vinculado_maps'
         elif (novo_email == antigo['emails'] and novo_whatsapp == antigo['whatsapp_link']
-              and not redes_novas and not links_novos):
+              and not redes_novas and not links_novos and not contato.evidencias):
             return False
         brutos['enriquecimento_site'] = {
             **evidencia,
             'emails': emails_evidencia, 'whatsapp_link': links[0] if links else '',
             'whatsapp_links': list(links),
             'redes_sociais': redes, 'verificado_em': _agora(),
+            'evidencias': novas_fontes[:100],
+            **({'mecanismo': contato.mecanismo} if contato.mecanismo in ('http', 'legacy', 'crawl4ai') else {}),
         }
         score = sum(bool(x) for x in (antigo['telefone'], antigo['site'], novo_email))
         with self.con:

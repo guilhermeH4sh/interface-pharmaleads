@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from .agenda import entrada_agendada
 from .cobertura import cobertura_atual, entradas_seguintes, montar_fila
@@ -48,6 +49,17 @@ def validar_entrada(body: dict) -> dict[str, str]:
     """Aceita somente os campos necessários para uma rodada do PharmaLeads."""
     if not isinstance(body, dict):
         raise ErroPharmaLeads('Configuração inválida.')
+    if body.get('modo') == 'piloto_sites':
+        try:
+            limit = int(body.get('limite', 200))
+            pilot_id = str(UUID(str(body['pilot_id'])))
+        except (ValueError, TypeError, KeyError):
+            raise ErroPharmaLeads('Configuração do piloto inválida.') from None
+        if not 1 <= limit <= 200 or isinstance(body.get('limite'), bool):
+            raise ErroPharmaLeads('O piloto aceita de 1 a 200 sites.')
+        return {'modo': 'piloto_sites', 'limite': str(limit), 'pilot_id': pilot_id,
+                'resumo': f'Comparação de {limit} sites',
+                'request_id': str(body.get('request_id') or pilot_id)[:100]}
     if body.get('modo') == 'agenda':
         try:
             grupo = int(body['grupo'])
@@ -126,6 +138,8 @@ class ColetorRender:
 
     def _preparar(self, entrada: dict) -> dict:
         entrada = validar_entrada(entrada)
+        if entrada['modo'] == 'piloto_sites':
+            raise ErroPharmaLeads('O piloto de sites exige um One-Off Job isolado.')
         with self._lock:
             if self._run and self._run['status'] in ATIVOS:
                 raise ErroPharmaLeads('Já existe uma coleta online em andamento.')

@@ -3,6 +3,15 @@ import { afterEach, test } from 'node:test';
 import handler, { validateInput } from './collector.mjs';
 import { montarFila } from './cobertura.mjs';
 
+test('piloto de sites usa somente a carteira e limita tamanho e identificador', () => {
+  const id = '41578eb8-09df-482c-9b66-8c7fa6bb712d';
+  assert.deepEqual(validateInput({ cobertura: 'piloto_sites', limite: 200, pilotId: id,
+    locais: 'http://127.0.0.1' }), { modo: 'piloto_sites', limite: '200', pilot_id: id,
+    resumo: 'Comparação de 200 sites' });
+  for (const limite of [0, 201, true, '200']) assert.throws(() => validateInput({ cobertura: 'piloto_sites', limite }));
+  assert.throws(() => validateInput({ cobertura: 'piloto_sites', pilotId: 'not-a-uuid' }));
+});
+
 const oldFetch = globalThis.fetch;
 const oldUrl = process.env.RENDER_COLLECTOR_URL;
 const oldToken = process.env.RENDER_COLLECTOR_TOKEN;

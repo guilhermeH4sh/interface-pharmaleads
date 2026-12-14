@@ -11,6 +11,15 @@ function header(req, name) { return req.headers?.[name] || req.headers?.[name.to
 
 export function validateInput(body) {
   if (!body || typeof body !== 'object') throw new Error('Configuração inválida.');
+  if (body.cobertura === 'piloto_sites') {
+    const limit = body.limite ?? 200;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new Error('O piloto aceita de 1 a 200 sites.');
+    const pilotId = body.pilotId ?? crypto.randomUUID();
+    if (typeof pilotId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pilotId)) {
+      throw new Error('Identificador do piloto inválido.');
+    }
+    return { modo: 'piloto_sites', limite: String(limit), pilot_id: pilotId.toLowerCase(), resumo: `Comparação de ${limit} sites` };
+  }
   const segmentos = Array.isArray(body.segmentos) ? [...new Set(body.segmentos)] : [];
   const profundidade = Number(body.profundidade);
   if (!segmentos.length || segmentos.some(x => typeof x !== 'string' || !Object.hasOwn(TERMS, x))) throw new Error('Escolha pelo menos um segmento válido.');

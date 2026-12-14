@@ -1,6 +1,6 @@
 # Integração do Crawl4AI no PharmaLeads
 
-Análise do checkout após o deploy `1548ee0`. Proposta de implementação; nenhuma dependência, migração ou execução do Crawl4AI foi adicionada.
+Plano de referência elaborado após o deploy `1548ee0`. A implementação do adaptador e do piloto pareado está descrita em [CRAWL4AI_PILOTO.md](CRAWL4AI_PILOTO.md). As etapas de interface e promoção de filiais permanecem posteriores à avaliação do piloto.
 
 ## Recomendação
 

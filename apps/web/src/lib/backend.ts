@@ -105,6 +105,13 @@ export interface CollectorRun {
   with_email?: number;
   without_email?: number;
   can_stop?: boolean;
+  pilot_id?: string;
+  sites_done?: number;
+  sites_total?: number;
+  legacy_new_emails?: number;
+  crawl_new_emails?: number;
+  legacy_new_whatsapp?: number;
+  crawl_new_whatsapp?: number;
 }
 
 export interface UfCoverageItem {
@@ -697,7 +704,9 @@ export async function controlCloudCollector(
   session: SupabaseSession,
   payload: {
     action: "start" | "stop";
-    cobertura?: "nacional" | "estadual";
+    cobertura?: "nacional" | "estadual" | "piloto_sites";
+    limite?: number;
+    pilotId?: string;
     uf?: string;
     locais?: string;
     segmentos?: string[];

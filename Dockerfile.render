@@ -4,19 +4,22 @@ USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && python3 -m venv /opt/pharmaleads-venv \
-    && /opt/pharmaleads-venv/bin/pip install --no-cache-dir "playwright>=1.40,<2" \
-    && /opt/pharmaleads-venv/bin/python -m playwright install chromium
+    && python3 -m venv /opt/pharmaleads-venv
 
 ENV PATH="/opt/pharmaleads-venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     GOSOM_BIN=/usr/bin/google-maps-scraper \
     PHARMALEADS_HOME=/tmp/pharmaleads \
+    CRAWL4_AI_BASE_DIRECTORY=/tmp/pharmaleads \
+    LITELLM_LOCAL_MODEL_COST_MAP=True \
     DISABLE_TELEMETRY=1
 
 WORKDIR /app
 COPY requirements-scraper.txt ./requirements-scraper.txt
-RUN /opt/pharmaleads-venv/bin/pip install --no-cache-dir -r requirements-scraper.txt
+RUN /opt/pharmaleads-venv/bin/python -c "import sys; assert sys.version_info >= (3,10)" \
+    && /opt/pharmaleads-venv/bin/pip install --no-cache-dir -r requirements-scraper.txt \
+    && /opt/pharmaleads-venv/bin/python -m playwright install --with-deps chromium \
+    && /opt/pharmaleads-venv/bin/python -c "from crawl4ai import AsyncWebCrawler, BrowserConfig"
 COPY pharmaleads ./pharmaleads
 COPY api/cobertura_nacional.json ./api/cobertura_nacional.json
 COPY api/municipios_ibge.json ./api/municipios_ibge.json

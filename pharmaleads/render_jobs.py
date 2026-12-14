@@ -139,7 +139,11 @@ class RenderJobs:
         fila = modo in {'agenda', 'nacional', 'estadual'}
         rodada = int(entrada['rodada']) if fila else 1
         total = int(entrada['total_rodadas']) if fila else 1
-        if modo == 'nacional':
+        if modo == 'piloto_sites':
+            total = int(entrada['limite'])
+        if modo == 'piloto_sites':
+            titulo = f'Piloto de {total} sites'
+        elif modo == 'nacional':
             titulo = f'Nacional {rodada}/{total}'
         elif modo == 'estadual':
             titulo = f"{entrada['uf']} {rodada}/{total}"
@@ -197,12 +201,16 @@ class RenderJobs:
             for campo in ('round', 'completed_rounds', 'synced_leads', 'new_supabase_leads',
                           'goal_leads', 'new_leads_per_hour', 'queries_completed',
                           'queries_with_results', 'local_duplicates', 'found_leads',
-                          'new_leads', 'with_email', 'without_email', 'skipped_rounds', 'empty_rounds'):
+                          'new_leads', 'with_email', 'without_email', 'skipped_rounds', 'empty_rounds',
+                          'sites_done', 'sites_total', 'legacy_new_emails', 'crawl_new_emails',
+                          'legacy_new_whatsapp', 'crawl_new_whatsapp'):
                 valor = dados.get(campo)
                 if type(valor) is int and valor >= 0:
                     if campo == 'completed_rounds':
                         valor = min(valor, total)
                     progresso[campo] = valor
+            if isinstance(dados.get('pilot_id'), str):
+                progresso['pilot_id'] = dados['pilot_id']
             if status == 'in_progress' and dados.get('stage') in ETAPAS:
                 progresso['stage'] = dados['stage']
             if job['status'] == 'failed' and dados.get('failure_reason') in ('empty', 'timeout', 'sync', 'collector'):

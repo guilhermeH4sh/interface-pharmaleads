@@ -32,7 +32,7 @@ class TestSiteSafety(unittest.TestCase):
         page = SimpleNamespace(goto=AsyncMock(side_effect=RuntimeError('site indisponível')),
                                close=AsyncMock())
         context = SimpleNamespace(route=AsyncMock(), new_page=AsyncMock(return_value=page),
-                                  close=AsyncMock())
+                                  close=AsyncMock(), route_web_socket=AsyncMock(), add_init_script=AsyncMock())
         browser = SimpleNamespace(new_context=AsyncMock(return_value=context), close=AsyncMock())
         launch = AsyncMock(return_value=browser)
         manager = MagicMock()

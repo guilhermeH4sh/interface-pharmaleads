@@ -71,6 +71,8 @@ class ContatoSite:
     redes_sociais: dict[str, str]
     cnpj: str = ''
     whatsapp_links: tuple[str, ...] = ()
+    evidencias: tuple[dict, ...] = ()
+    mecanismo: str = ''
 
 
 def url_publica(url: str) -> bool:
@@ -151,11 +153,21 @@ def _redes(links: list[str]) -> dict[str, str]:
     return saida
 
 
+def evidencias_pagina(url: str, emails, whatsapps, redes, cnpj='') -> list[dict]:
+    values = [('email', value) for value in emails] + [('whatsapp_link', value) for value in whatsapps]
+    values += list(redes.items())
+    if cnpj:
+        values.append(('cnpj', cnpj))
+    return [{'campo': campo, 'valor': value, 'url': url} for campo, value in values]
+
+
 def _coletar_estatico(lead: dict) -> ContatoSite | None:
     """Estágio 1 leve: HTTP seguro por IP público + BeautifulSoup antes de abrir Chromium."""
+    trace = lead.setdefault('_trace_pages', [])
     direto = whatsapp_do_site(str(lead.get('site', '')))
     if direto:
-        return ContatoSite(chave=lead['chave'], emails=(), whatsapp_link=direto, redes_sociais={}, cnpj='', whatsapp_links=(direto,))
+        return ContatoSite(chave=lead['chave'], emails=(), whatsapp_link=direto, redes_sociais={}, cnpj='', whatsapp_links=(direto,),
+                           evidencias=tuple(evidencias_pagina(direto, (), (direto,), {})), mecanismo='http')
     try:
         from .buscar_emails_sites import baixar, dominio, extrair_dom, normalizar
     except ImportError:
@@ -170,6 +182,7 @@ def _coletar_estatico(lead: dict) -> ContatoSite | None:
         return None
     if not html:
         return None
+    trace.append(base)
     texto, brutos = extrair_dom(html)
     links = [urljoin_safe(base, href) for href in brutos]
     links = [link for link in links if link]
@@ -178,6 +191,7 @@ def _coletar_estatico(lead: dict) -> ContatoSite | None:
     whatsapp = whatsapp_links[0] if whatsapp_links else ""
     redes = _redes(links)
     cnpj = unico_publicado(texto)
+    evidence = evidencias_pagina(base, emails, whatsapp_links, redes, cnpj)
     contato_url = next(
         (href for href in links
          if url_publica(href) and dominio(href) == host and PAGINAS_CONTATO.search(urlsplit(href).path)),
@@ -187,6 +201,7 @@ def _coletar_estatico(lead: dict) -> ContatoSite | None:
         try:
             base2, html2 = baixar(contato_url, host)
             if html2:
+                trace.append(base2)
                 texto2, brutos2 = extrair_dom(html2)
                 links2 = [link for link in (urljoin_safe(base2, h) for h in brutos2) if link]
                 if not emails:
@@ -197,12 +212,16 @@ def _coletar_estatico(lead: dict) -> ContatoSite | None:
                     redes.setdefault(rede, link_rede)
                 if not cnpj:
                     cnpj = unico_publicado(texto2)
+                evidence.extend(evidencias_pagina(base2, _emails(texto2, links2), _whatsapps(links2, html2),
+                                                  _redes(links2), unico_publicado(texto2)))
         except Exception:
             pass
     if not emails and not whatsapp:
         return None
     return ContatoSite(chave=lead['chave'], emails=emails, whatsapp_link=whatsapp,
-                       redes_sociais=redes, cnpj=cnpj, whatsapp_links=whatsapp_links)
+                       redes_sociais=redes, cnpj=cnpj, whatsapp_links=whatsapp_links,
+                       evidencias=tuple(item for item in evidence if item['campo'] != 'email' or item['valor'] in emails),
+                       mecanismo='http')
 
 
 def urljoin_safe(base: str, href: str) -> str:
@@ -213,8 +232,26 @@ def urljoin_safe(base: str, href: str) -> str:
         return ''
 
 
-def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
+def enriquecer_sites(leads: list[dict], limite: int = 25, *, engine: str | None = None) -> list[ContatoSite]:
     """Visita sites em 2 estágios (HTTP+BeautifulSoup rápido -> fallback Playwright JS)."""
+    engine = engine or os.environ.get('SITE_ENGINE', 'legacy')
+    if engine not in ('legacy', 'crawl4ai'):
+        raise ErroPharmaLeads('SITE_ENGINE deve ser legacy ou crawl4ai.')
+    if engine == 'crawl4ai':
+        from .site_process import execute_site
+        results = []
+        for lead in leads[:limite]:
+            if not url_publica(str(lead.get('site', ''))):
+                continue
+            result = execute_site(lead, 'crawl4ai')
+            emails = tuple(dict.fromkeys(emails_publicos(', '.join(result.get('emails', [])))))
+            links = _whatsapps(result.get('whatsapp_links', []))
+            social = _redes(list(result.get('redes_sociais', {}).values()))
+            if emails or links:
+                results.append(ContatoSite(lead['chave'], emails, links[0] if links else '', social,
+                    result.get('cnpj', ''), links,
+                    tuple(result.get('evidencias', [])), 'crawl4ai'))
+        return results
     candidatos = [lead for lead in leads if url_publica(str(lead.get('site', '')))][:limite]
     if not candidatos:
         return []
@@ -249,24 +286,8 @@ def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
             navegador = await runtime.chromium.launch(headless=True, env=browser_environment())
             contexto = await navegador.new_context(user_agent=USER_AGENT,
                                                   service_workers='block')
-            dns_cache: dict[tuple[str, int], bool] = {}
-
-            async def filtrar(route):
-                request = route.request
-                if request.resource_type in ('image', 'media', 'font', 'stylesheet') or request.method not in ('GET', 'HEAD'):
-                    await route.abort()
-                    return
-                partes = urlsplit(request.url)
-                host = (partes.hostname or '').lower().rstrip('.')
-                porta = partes.port or (443 if partes.scheme == 'https' else 80)
-                chave_dns = (host, porta)
-                if chave_dns not in dns_cache:
-                    dns_cache[chave_dns] = await asyncio.to_thread(destino_publico, request.url)
-                if not dns_cache[chave_dns]:
-                    await route.abort()
-                else:
-                    await route.continue_()
-            await contexto.route('**/*', filtrar)
+            from .site_transport import guard_context
+            await guard_context(None, contexto)
             semaforo = asyncio.Semaphore(concorrencia)
 
             async def extrair_pagina(pagina, url: str) -> tuple[str, list[str]]:
@@ -284,11 +305,13 @@ def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
                     pagina = await contexto.new_page()
                     try:
                         texto, links = await extrair_pagina(pagina, lead['site'])
+                        lead.setdefault('_trace_pages', []).append(pagina.url)
                         emails = _emails(texto, links)
                         whatsapp_links = _whatsapps(links, texto)
                         whatsapp = whatsapp_links[0] if whatsapp_links else ""
                         redes = _redes(links)
                         cnpj = unico_publicado(texto)
+                        evidence = evidencias_pagina(pagina.url, emails, whatsapp_links, redes, cnpj)
                         host_inicial = (urlsplit(lead['site']).hostname or '').lower().removeprefix('www.')
                         contato_url = next(
                             (href for href in links
@@ -300,6 +323,7 @@ def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
                         if contato_url:
                             try:
                                 texto2, links2 = await extrair_pagina(pagina, contato_url)
+                                lead['_trace_pages'].append(pagina.url)
                                 if not emails:
                                     emails = _emails(texto2, links2)
                                 whatsapp_links = _whatsapps([*whatsapp_links, *links2], texto2)
@@ -308,11 +332,15 @@ def enriquecer_sites(leads: list[dict], limite: int = 25) -> list[ContatoSite]:
                                     redes.setdefault(rede, link_rede)
                                 if not cnpj:
                                     cnpj = unico_publicado(texto2)
+                                evidence.extend(evidencias_pagina(pagina.url, _emails(texto2, links2),
+                                    _whatsapps(links2, texto2), _redes(links2), unico_publicado(texto2)))
                             except Exception:
                                 pass
                         return ContatoSite(
                             chave=lead['chave'], emails=emails,
                             whatsapp_link=whatsapp, redes_sociais=redes, cnpj=cnpj, whatsapp_links=whatsapp_links,
+                            evidencias=tuple(item for item in evidence if item['campo'] != 'email' or item['valor'] in emails),
+                            mecanismo='legacy',
                         )
                     except Exception:
                         # A falha de um site não encerra a rodada.
