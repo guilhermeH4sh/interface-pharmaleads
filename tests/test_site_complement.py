@@ -33,9 +33,11 @@ class SiteContactTests(unittest.TestCase):
                     'whatsapp_links': ['https://wa.me/551133334444', 'https://wa.me/5511999998888'],
                     'evidencias': [{'campo': 'email', 'valor': 'extra@farmaciareal.com.br', 'url': SITE}]}
         incoming = {'emails': ['extra@farmaciareal.com.br', 'novo@farmaciareal.com.br'],
+                    'whatsapp_link': 'https://wa.me/5511988877777',
                     'whatsapp_links': ['https://api.whatsapp.com/send?phone=5511999998888']}
         merged = merge_evidence(previous, incoming)
-        self.assertEqual(len(merged['whatsapp_links']), 2)
+        self.assertEqual(len(merged['whatsapp_links']), 3)
+        self.assertIn(incoming['whatsapp_link'], merged['whatsapp_links'])
         self.assertEqual(len(merged['emails']), 2)
         self.assertEqual(merged['whatsapp_link'], previous['whatsapp_link'])
         self.assertEqual(merged['evidencias'], previous['evidencias'])

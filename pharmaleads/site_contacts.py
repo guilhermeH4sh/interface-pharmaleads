@@ -16,7 +16,11 @@ def merge_evidence(previous, incoming):
     for key in ('emails', 'whatsapp_links', 'evidencias'):
         values, seen = [], set()
         for source in (previous, incoming):
-            for value in source.get(key) or []:
+            collection = source.get(key) or []
+            collection = collection if isinstance(collection, list) else []
+            if key == 'whatsapp_links':
+                collection = [source.get('whatsapp_link'), *collection]
+            for value in collection:
                 if key == 'emails' and isinstance(value, str):
                     identity = value.casefold()
                 elif key == 'whatsapp_links' and isinstance(value, str):
