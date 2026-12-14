@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 from .agenda import entrada_agendada
-from .cobertura import entradas_seguintes, montar_fila
+from .cobertura import cobertura_atual, entradas_seguintes, montar_fila
 from .cloud_job import FALHA_SINCRONIZACAO, MARCADOR_PROGRESSO, SEM_RESULTADOS, TEMPO_LIMITE
 from .gerador import montar_consultas, validar_segmentos
 from .config import ErroPharmaLeads
@@ -25,6 +25,19 @@ ATIVOS = {'queued', 'in_progress', 'cancelling'}
 ETAPAS_RODADA = {'searching', 'retrying', 'importing', 'enriching', 'syncing', 'skipping'}
 META_LEADS = 1000
 MAX_BODY = 16_384
+
+
+def prazo_busca(entrada: dict, repeticoes: int = 0) -> int:
+    consultas = len(montar_consultas(entrada['locais'].splitlines(), entrada['segmentos'].split(',')))
+    minimo = 1500 if entrada['modo'] == 'avulsa' else 600
+    calculado = min(3600, max(minimo, 120 + consultas * int(entrada['profundidade']) * 45))
+    try:
+        configurado = int(os.environ.get('GOSOM_TIMEOUT', str(calculado)))
+    except ValueError:
+        raise ErroPharmaLeads('GOSOM_TIMEOUT deve ser um número de segundos.') from None
+    if not 300 <= configurado <= 3600:
+        raise ErroPharmaLeads('GOSOM_TIMEOUT deve ficar entre 300 e 3600 segundos.')
+    return min(3600, max(calculado, configurado) * (2 ** repeticoes))
 
 
 def _agora() -> str:
@@ -105,6 +118,7 @@ class ColetorRender:
         self._processo: subprocess.Popen | None = None
         self._run: dict | None = None
         self._ao_atualizar = ao_atualizar
+        self._fila: list[list[str]] | None = None
 
     def status(self) -> dict | None:
         with self._lock:
@@ -115,6 +129,21 @@ class ColetorRender:
         with self._lock:
             if self._run and self._run['status'] in ATIVOS:
                 raise ErroPharmaLeads('Já existe uma coleta online em andamento.')
+            self._fila = None
+            if entrada['modo'] in {'nacional', 'estadual'}:
+                try:
+                    cobertura = cobertura_atual()
+                except (ErroPharmaLeads, OSError):
+                    print('Cobertura indisponível; mantendo a ordem do catálogo nesta sessão.', flush=True)
+                    cobertura = {}
+                self._fila = montar_fila(entrada['segmentos'].split(','),
+                                         uf=entrada.get('uf', ''), cobertura=cobertura)
+                indice = int(entrada['rodada']) - 1
+                if not 0 <= indice < len(self._fila):
+                    raise ErroPharmaLeads('Rodada fora da fila de localidades.')
+                locais = self._fila[indice]
+                entrada.update(locais='\n'.join(locais), resumo=' · '.join(locais)[:180],
+                               total_rodadas=str(len(self._fila)))
             self._parar.clear()
             fila = entrada['modo'] != 'avulsa'
             rodada = int(entrada['rodada']) if fila else 1
@@ -186,7 +215,7 @@ class ColetorRender:
                     self._ao_atualizar(dict(self._run))
 
     @staticmethod
-    def _proxima_rodada(entrada: dict) -> dict | None:
+    def _proxima_rodada(entrada: dict, fila=None) -> dict | None:
         if entrada['modo'] == 'avulsa':
             return None
         rodada = int(entrada['rodada'])
@@ -198,7 +227,7 @@ class ColetorRender:
                                     segmentos=entrada['segmentos'])
         return entradas_seguintes(rodada, entrada['segmentos'].split(','), entrada['profundidade'],
                                   entrada['emails'], entrada['enriquecer_sites'], entrada['request_id'],
-                                  uf=entrada.get('uf', ''))
+                                  uf=entrada.get('uf', ''), fila=fila)
 
     def _executar(self, entrada: dict) -> None:
         atual = entrada
@@ -206,6 +235,7 @@ class ColetorRender:
         inicio = time.monotonic()
         resultado = 'success'
         falha = None
+        repeticoes_timeout = 0
         try:
             while atual and not self._parar.is_set():
                 ambiente = os.environ.copy()
@@ -220,8 +250,7 @@ class ColetorRender:
                     'GOSOM_CONCURRENCY': ambiente.get('GOSOM_CONCURRENCY', '1'),
                     'SITE_CONCURRENCY': ambiente.get('SITE_CONCURRENCY', '1'),
                     'GOSOM_MAX_ATTEMPTS': '1' if atual['modo'] != 'avulsa' else '2',
-                    'GOSOM_TIMEOUT': {'agenda': '300', 'nacional': '300', 'estadual': '600'}.get(
-                        atual['modo'], ambiente.get('GOSOM_TIMEOUT', '1500')),
+                    'GOSOM_TIMEOUT': str(prazo_busca(atual, repeticoes_timeout)),
                     'GOSOM_BIN': ambiente.get('GOSOM_BIN', '/usr/bin/google-maps-scraper'),
                     'PHARMALEADS_HOME': ambiente.get('PHARMALEADS_HOME', '/tmp/pharmaleads'),
                     'PHARMALEADS_PROGRESS': '1',
@@ -266,11 +295,23 @@ class ColetorRender:
                     self._processo = None
                 if self._parar.is_set():
                     break
+                if codigo == TEMPO_LIMITE:
+                    if repeticoes_timeout < 1:
+                        repeticoes_timeout += 1
+                        print(f'Prazo excedido na rodada {rodada}; repetindo a mesma rodada '
+                              'com prazo ampliado. Resultados parciais foram preservados.', flush=True)
+                        self._atualizar(stage='retrying')
+                        continue
+                    resultado, falha = 'failure', 'timeout'
+                    print(f'Rodada {rodada} continua incompleta após a repetição; '
+                          'coleta interrompida sem avançar a fila.', flush=True)
+                    break
+                repeticoes_timeout = 0
                 if codigo == SEM_RESULTADOS:
                     vazias += 1
                     concluidas += 1
                     self._atualizar(completed_rounds=concluidas, empty_rounds=vazias)
-                    atual = self._proxima_rodada(atual)
+                    atual = self._proxima_rodada(atual, self._fila)
                     continue
                 if codigo != 0:
                     motivo, categoria = {
@@ -286,7 +327,7 @@ class ColetorRender:
                         resultado = 'failure'
                         self._atualizar(stage='skipping', completed_rounds=concluidas,
                                        skipped_rounds=puladas, title=self._titulo(atual))
-                        atual = self._proxima_rodada(atual)
+                        atual = self._proxima_rodada(atual, self._fila)
                         continue
                     resultado = 'failure'
                     break
@@ -295,7 +336,7 @@ class ColetorRender:
                 if atual['modo'] != 'agenda' and novos_supabase >= META_LEADS:
                     print(f'Meta atingida: {novos_supabase} leads únicos novos.', flush=True)
                     break
-                atual = self._proxima_rodada(atual)
+                atual = self._proxima_rodada(atual, self._fila)
             if resultado == 'success' and concluidas and concluidas == vazias + puladas:
                 resultado = 'failure'
                 if not puladas:

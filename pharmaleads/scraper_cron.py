@@ -16,6 +16,7 @@ from .agenda import municipios_por_uf
 from .banco import Banco
 from .buscar_emails_sites import normalizar as normalizar_url
 from .cloud_job import _encerrar
+from .cobertura import priorizar_locais
 from .config import ErroPharmaLeads, SEGMENTOS_PADRAO
 from .enriquecedor import ContatoSite, _coletar_estatico, url_publica
 from .gerador import montar_consultas
@@ -51,8 +52,10 @@ def scheduled_group(now: datetime | None = None) -> int:
 
 
 def pending_cities(progress: dict, limit: int, city: str | None = None,
-                   group: int | None = None) -> list[str]:
+                   group: int | None = None, coverage: dict | None = None) -> list[str]:
     catalog = municipios_por_uf()
+    if coverage is not None:
+        catalog = {uf: priorizar_locais(list(cities), coverage) for uf, cities in catalog.items()}
     if group is not None and group not in range(len(SCHEDULE_UTC_HOURS)):
         raise ErroPharmaLeads('Grupo de estados inválido.')
     states = sorted(catalog)
@@ -145,7 +148,7 @@ def run(store, *, city=None, group=None) -> dict:
     try:
         check()
         group = scheduled_group() if group is None else group
-        cities = pending_cities(store.progress(), max_cities, city, group)
+        cities = pending_cities(store.progress(), max_cities, city, group, store.coverage())
         site_cache: dict[str, tuple | None] = {}
         log('started', cities=len(cities), group=group, max_seconds=max_seconds, depth=depth)
         for name in cities:
@@ -214,8 +217,9 @@ def run(store, *, city=None, group=None) -> dict:
                     finally:
                         local.fechar()
                 check()
-                saved_any = (inserted + updated) > 0
-                success = (process_ok and csv_has_data and imported_any) or saved_any
+                # CSV parcial não comprova que todas as consultas da cidade terminaram.
+                # Preserva os leads, mas mantém a cidade pendente para outra sessão.
+                success = process_ok and csv_has_data and imported_any
                 store.checkpoint(name, success, inserted, updated)
                 totals['processed' if success else 'failed'] += 1
                 log('city_finished', city=name, success=success, inserted=inserted, updated=updated)

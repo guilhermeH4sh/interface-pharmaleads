@@ -5,10 +5,15 @@ from unittest.mock import MagicMock, patch
 
 from pharmaleads.config import ErroPharmaLeads
 from pharmaleads.cloud_job import FALHA_SINCRONIZACAO, MARCADOR_PROGRESSO, SEM_RESULTADOS, TEMPO_LIMITE
-from pharmaleads.render_service import ColetorRender, validar_entrada
+from pharmaleads.render_service import ColetorRender, prazo_busca, validar_entrada
 
 
 class TestRenderService(unittest.TestCase):
+    def setUp(self):
+        cobertura = patch('pharmaleads.render_service.cobertura_atual', return_value={})
+        self.cobertura = cobertura.start()
+        self.addCleanup(cobertura.stop)
+
     @patch('pharmaleads.render_service.subprocess.Popen')
     def test_falha_na_primeira_rodada_nao_aborta_fila_estadual(self, popen):
         processos = []
@@ -53,12 +58,76 @@ class TestRenderService(unittest.TestCase):
     def test_expoe_motivo_terminal_da_coleta_avulsa(self, popen):
         for codigo, motivo in ((SEM_RESULTADOS, 'empty'), (TEMPO_LIMITE, 'timeout'), (FALHA_SINCRONIZACAO, 'sync')):
             with self.subTest(motivo=motivo):
-                popen.return_value.stdout = StringIO('')
-                popen.return_value.wait.return_value = codigo
+                popen.side_effect = lambda *a, **kw: MagicMock(
+                    stdout=StringIO(''), wait=MagicMock(return_value=codigo))
                 coletor = ColetorRender()
                 entrada = {'locais': 'Curitiba, PR', 'segmentos': 'varejo'}
                 self.assertEqual(coletor.executar_job(entrada), 'failure')
                 self.assertEqual(coletor.status()['failure_reason'], motivo)
+
+    def test_prazo_considera_profundidade_e_nao_aceita_prazo_menor(self):
+        entrada = validar_entrada({'locais': 'Curitiba, PR\nLondrina, PR',
+                                   'segmentos': 'varejo,manipulacao', 'profundidade': 3,
+                                   'modo': 'nacional'})
+        with patch.dict(os.environ, {'GOSOM_TIMEOUT': '300'}):
+            self.assertEqual(prazo_busca(entrada), 1200)
+            self.assertEqual(prazo_busca(entrada, 1), 2400)
+        with patch.dict(os.environ, {'GOSOM_TIMEOUT': '3000'}):
+            self.assertEqual(prazo_busca(entrada, 1), 3600)
+
+    @patch('pharmaleads.render_service.subprocess.Popen')
+    def test_timeout_repete_mesma_rodada_sem_marcar_fila_como_falha(self, popen):
+        ambientes = []
+        def executar(*a, env, **kw):
+            ambientes.append(env)
+            codigo = TEMPO_LIMITE if len(ambientes) == 1 else 0
+            evento = MARCADOR_PROGRESSO + '{"stage":"round_complete","new_supabase_leads":10}\n'
+            return MagicMock(stdout=StringIO(evento), wait=MagicMock(return_value=codigo))
+        popen.side_effect = executar
+        coletor = ColetorRender()
+        coletor._run = {'status': 'queued'}
+        entrada = validar_entrada({'locais': 'Curitiba, PR', 'segmentos': 'varejo',
+                                   'modo': 'nacional'})
+        with patch.dict(os.environ, {'GOSOM_TIMEOUT': '600'}), patch(
+                'pharmaleads.render_service.entradas_seguintes', return_value=None):
+            coletor._executar(entrada)
+        self.assertEqual(len(ambientes), 2)
+        self.assertEqual(ambientes[0]['LOCAIS'], ambientes[1]['LOCAIS'])
+        self.assertEqual(int(ambientes[1]['GOSOM_TIMEOUT']), int(ambientes[0]['GOSOM_TIMEOUT']) * 2)
+        self.assertEqual(coletor.status()['new_supabase_leads'], 20)
+        self.assertEqual(coletor.status()['completed_rounds'], 1)
+        self.assertEqual(coletor.status()['conclusion'], 'success')
+        self.assertNotIn('skipped_rounds', coletor.status())
+
+    @patch('pharmaleads.render_service.subprocess.Popen')
+    def test_timeout_persistente_para_sem_descartar_rodada(self, popen):
+        popen.side_effect = lambda *a, **kw: MagicMock(
+            stdout=StringIO(''), wait=MagicMock(return_value=TEMPO_LIMITE))
+        coletor = ColetorRender()
+        coletor._run = {'status': 'queued', 'completed_rounds': 0}
+        entrada = validar_entrada({'locais': 'Curitiba, PR', 'segmentos': 'varejo',
+                                   'modo': 'nacional'})
+        with patch('pharmaleads.render_service.entradas_seguintes') as seguinte:
+            coletor._executar(entrada)
+        seguinte.assert_not_called()
+        self.assertEqual(popen.call_count, 2)
+        self.assertEqual(coletor.status()['completed_rounds'], 0)
+        self.assertEqual(coletor.status()['failure_reason'], 'timeout')
+        self.assertNotIn('skipped_rounds', coletor.status())
+
+    def test_fila_priorizada_fica_estavel_apos_inicio(self):
+        from pharmaleads.cobertura import locais_nacionais
+        locais = locais_nacionais()
+        self.cobertura.return_value = {local: 100 for local in locais}
+        self.cobertura.return_value[locais[-1]] = 0
+        coletor = ColetorRender()
+        entrada = coletor._preparar({'locais': locais[0], 'segmentos': 'varejo,manipulacao',
+                                     'modo': 'nacional'})
+        self.assertEqual(entrada['locais'].splitlines()[0], locais[-1])
+        self.cobertura.return_value = {locais[-1]: 9999}
+        seguinte = coletor._proxima_rodada(entrada, coletor._fila)
+        self.assertEqual(seguinte['locais'].splitlines(), coletor._fila[1])
+        self.cobertura.assert_called_once()
 
     @patch('pharmaleads.render_service.entradas_seguintes')
     @patch('pharmaleads.render_service.subprocess.Popen')

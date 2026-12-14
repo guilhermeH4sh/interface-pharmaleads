@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
+from collections import Counter
 from pathlib import Path
 
 from . import config
@@ -26,15 +28,35 @@ def locais_nacionais() -> list[str]:
     return capitais + interior
 
 
-def montar_fila(segmentos: list[str], *, uf: str = '') -> list[list[str]]:
+def chave_local(local: str) -> str:
+    return ' '.join(''.join(c for c in unicodedata.normalize('NFKD', local)
+                           if not unicodedata.combining(c)).casefold().split())
+
+
+def cobertura_atual() -> dict[str, int]:
+    """Lê somente as localidades da base exclusiva, uma vez por sessão."""
+    from .supabase import Supabase
+    return dict(Counter(chave_local(r['local_busca']) for r in Supabase().listar_chave(
+        'chave,local_busca') if r.get('local_busca')))
+
+
+def priorizar_locais(locais: list[str], cobertura: dict[str, int]) -> list[str]:
+    contagens = Counter()
+    for local, quantidade in cobertura.items():
+        contagens[chave_local(local)] += quantidade
+    # Ordenação estável: empate mantém a ordem do catálogo e a diversidade de UFs.
+    return sorted(locais, key=lambda local: contagens[chave_local(local)])
+
+
+def montar_fila(segmentos: list[str], *, uf: str = '',
+                cobertura: dict[str, int] | None = None) -> list[list[str]]:
     """Agrupa as localidades do plano sem ultrapassar oito buscas por rodada."""
     segmentos = validar_segmentos(segmentos)
     por_local = sum(len(config.SEGMENTOS[nome]['termos']) for nome in segmentos)
     tamanho = LIMITE_BUSCAS // por_local
     if por_local < 1 or tamanho < 1:
         raise ErroPharmaLeads('Os segmentos escolhidos não cabem em 8 buscas por rodada.')
-    # Limita o trabalho de uma execução. Capitais vêm primeiro no plano;
-    # com varejo + manipulação, 20 rodadas cobrem 40 localidades.
+    # O plano original desempata cidades com a mesma cobertura.
     locais = locais_nacionais()
     if uf:
         locais = [local for local in locais if local.endswith(f', {uf}')]
@@ -44,14 +66,18 @@ def montar_fila(segmentos: list[str], *, uf: str = '') -> list[list[str]]:
         vistos = set(locais)
         extras = [cidade for cidade in municipios_por_uf().get(uf, ()) if cidade not in vistos]
         locais = [*locais, *extras]
+    if cobertura is not None:
+        locais = priorizar_locais(locais, cobertura)
     locais = locais[:tamanho * MAX_RODADAS_NACIONAL]
     return [locais[i:i + tamanho] for i in range(0, len(locais), tamanho)]
 
 
 def entradas_seguintes(rodada: int, segmentos: list[str], profundidade: str,
-                       emails: str, enriquecer: str, request_id: str, *, uf: str = '') -> dict | None:
+                       emails: str, enriquecer: str, request_id: str, *, uf: str = '',
+                       fila: list[list[str]] | None = None) -> dict | None:
     """Devolve os inputs da próxima rodada, ou None quando a fila acabou."""
-    fila = montar_fila(segmentos, uf=uf)
+    if fila is None:
+        fila = montar_fila(segmentos, uf=uf)
     if rodada < 1 or rodada > len(fila):
         raise ErroPharmaLeads('Rodada nacional inválida.')
     if rodada == len(fila):

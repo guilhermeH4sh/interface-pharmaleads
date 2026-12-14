@@ -2,13 +2,35 @@ import json
 import subprocess
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from pharmaleads.cobertura import entradas_seguintes, locais_nacionais, montar_fila
+from pharmaleads.cobertura import cobertura_atual, entradas_seguintes, locais_nacionais, montar_fila, priorizar_locais
 from pharmaleads.config import SEGMENTOS
 from pharmaleads.gerador import montar_consultas
 
 
 class TestCoberturaNacional(unittest.TestCase):
+    @patch('pharmaleads.supabase.Supabase')
+    def test_cobertura_conta_localidades_com_projecao_minima(self, cliente):
+        cliente.return_value.listar_chave.return_value = iter([
+            {'local_busca': 'São Paulo, SP'}, {'local_busca': 'sao paulo, sp'},
+            {'local_busca': ''}, {'local_busca': 'Vitória, ES'}])
+        self.assertEqual(cobertura_atual(), {'sao paulo, sp': 2, 'vitoria, es': 1})
+        cliente.return_value.listar_chave.assert_called_once_with('chave,local_busca')
+
+    def test_prioriza_sem_cobertura_e_poucos_leads_normalizando_acentos(self):
+        locais = ['São Paulo, SP', 'Londrina, PR', 'Vitória, ES', 'Cuiabá, MT']
+        ordenados = priorizar_locais(locais, {' SAO PAULO, SP ': 900, 'londrina, pr': 10,
+                                            'Vitória, ES': 2})
+        self.assertEqual(ordenados, [locais[3], locais[2], locais[1], locais[0]])
+
+    def test_prioriza_antes_de_limitar_numero_de_rodadas(self):
+        locais = locais_nacionais()
+        fila = montar_fila(['varejo', 'manipulacao', 'homeopatia', 'veterinaria', 'distribuidoras'],
+                          cobertura={local: 1 for local in locais[:-1]})
+        self.assertEqual(fila[0], [locais[-1]])
+        self.assertEqual(len(fila), 200)
+
     def test_capitais_vem_antes_do_interior_e_cada_rodada_cabe(self):
         locais = locais_nacionais()
         ufs = [local[-2:] for local in locais[:27]]

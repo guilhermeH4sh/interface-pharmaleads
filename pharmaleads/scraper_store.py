@@ -74,6 +74,11 @@ class ScraperStore:
             "SELECT city, completed AND touched_at > now() - interval '30 days', "
             "retry_after > now() FROM pharmaleads_ops.city_progress")}
 
+    def coverage(self) -> dict[str, int]:
+        return dict(self.conn.execute(
+            "SELECT local_busca, count(*) FROM public.pharmaleads "
+            "WHERE coalesce(local_busca, '') <> '' GROUP BY local_busca"))
+
     def checkpoint(self, city: str, completed: bool, inserted: int, updated: int) -> None:
         if not self.locked:
             raise ErroPharmaLeads('Checkpoint sem trava exclusiva.')

@@ -89,6 +89,22 @@ class TestIsolation(unittest.TestCase):
             completed = {city: (True, False) for city in cities[:len(assigned)]}
             self.assertEqual(pending_cities(completed, len(second), group=group), second)
 
+    def test_cron_prioriza_menos_exploradas_sem_perder_grupo_e_checkpoints(self):
+        from pharmaleads.agenda import municipios_por_uf
+        catalog = municipios_por_uf()
+        assigned = sorted(catalog)[::3]
+        coverage = {city: 100 for cities in catalog.values() for city in cities}
+        preferred = [catalog[uf][-1] for uf in assigned]
+        for city in preferred:
+            coverage[city] = 1
+        # As cidades menos exploradas entram antes das demais de sua UF.
+        cities = pending_cities({}, len(assigned), group=0, coverage=coverage)
+        self.assertEqual(cities, preferred)
+        progress = {preferred[0]: (True, False)}
+        remaining = pending_cities(progress, 0, group=0, coverage=coverage)
+        self.assertNotIn(preferred[0], remaining)
+        self.assertEqual({city[-2:] for city in remaining}, set(assigned))
+
     def test_utc_schedule_selects_corresponding_group(self):
         for hour, group in [(0, 2), (9, 2), (10, 0), (15, 0),
                             (16, 1), (21, 1), (22, 2)]:
@@ -101,6 +117,7 @@ class TestIsolation(unittest.TestCase):
         store = Mock()
         store.acquire.return_value = store.enabled.return_value = True
         store.progress.return_value = {}
+        store.coverage.return_value = {}
         store.save.side_effect = lambda rows: (len(rows), 0)
 
         def gosom(command, **kwargs):
@@ -130,6 +147,7 @@ class TestIsolation(unittest.TestCase):
         store = Mock()
         store.acquire.return_value = True
         store.progress.return_value = {}
+        store.coverage.return_value = {}
         store.enabled.side_effect = [True, True, False]
         process = Mock(poll=Mock(return_value=None))
         with patch.dict(os.environ, {'CRON_ENABLED': 'true'}), \
@@ -161,6 +179,7 @@ class TestIsolation(unittest.TestCase):
         store = Mock()
         store.acquire.return_value = store.enabled.return_value = True
         store.progress.return_value = {}
+        store.coverage.return_value = {}
         city = pending_cities({}, 1)[0]
         with patch.dict(os.environ, {'CRON_ENABLED': 'true'}), \
                 patch('pharmaleads.scraper_cron.subprocess.Popen', return_value=Mock(poll=Mock(return_value=0))), \
@@ -173,6 +192,7 @@ class TestIsolation(unittest.TestCase):
         store = Mock()
         store.acquire.return_value = store.enabled.return_value = True
         store.progress.return_value = {}
+        store.coverage.return_value = {}
         def gosom(command, **kwargs):
             Path(command[command.index('-results') + 1]).touch()
             return Mock(poll=Mock(return_value=0))
@@ -189,6 +209,7 @@ class TestIsolation(unittest.TestCase):
         store = Mock()
         store.acquire.return_value = store.enabled.return_value = True
         store.progress.return_value = {}
+        store.coverage.return_value = {}
         store.save.side_effect = lambda rows: (len(rows), 0)
 
         def gosom(command, **kwargs):
@@ -209,11 +230,12 @@ class TestIsolation(unittest.TestCase):
         self.assertEqual(result['inserted'], 1)
         store.checkpoint.assert_called_once_with(city, True, 1, 0)
 
-    def test_timeout_with_saved_csv_rows_marks_city_completed(self):
+    def test_timeout_preserves_rows_but_keeps_city_pending(self):
         city = pending_cities({}, 1)[0]
         store = Mock()
         store.acquire.return_value = store.enabled.return_value = True
         store.progress.return_value = {}
+        store.coverage.return_value = {}
         store.save.side_effect = lambda rows: (len(rows), 0)
 
         def gosom(command, **kwargs):
@@ -231,8 +253,8 @@ class TestIsolation(unittest.TestCase):
                 patch('pharmaleads.scraper_cron.time.monotonic', side_effect=lambda: next(tempos, 40)), \
                 patch('pharmaleads.scraper_cron._encerrar'), patch('pharmaleads.scraper_cron.time.sleep'):
             result = run(store, city=city)
-        self.assertEqual((result['processed'], result['failed'], result['inserted']), (1, 0, 1))
-        store.checkpoint.assert_called_once_with(city, True, 1, 0)
+        self.assertEqual((result['processed'], result['failed'], result['inserted']), (0, 1, 1))
+        store.checkpoint.assert_called_once_with(city, False, 1, 0)
 
     def test_cron_enriches_sites_with_beautifulsoup_and_reuses_url_cache(self):
         import json
@@ -242,6 +264,7 @@ class TestIsolation(unittest.TestCase):
         store = Mock()
         store.acquire.return_value = store.enabled.return_value = True
         store.progress.return_value = {}
+        store.coverage.return_value = {}
         saved_batches = []
 
         def capture_save(rows):

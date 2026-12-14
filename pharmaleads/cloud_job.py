@@ -243,7 +243,7 @@ def main() -> int:
                 duracao = max(time.monotonic() - inicio, 1)
                 _progresso('round_complete', new_supabase_leads=novos_supabase,
                            queries=0 if parcial else len(consultas), duration_seconds=int(duracao),
-                           queries_with_results=consultas_com_resultados,
+                           queries_with_results=0 if parcial else consultas_com_resultados,
                            local_duplicates=banco.ultimas_metricas['duplicados_locais'],
                            new_leads_per_hour=int(novos_supabase * 3600 / duracao))
                 if erro_sync is not None:

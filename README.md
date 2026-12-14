@@ -10,9 +10,10 @@ somente Votorantim/SP, use temporariamente `CRON_DISPATCH_TEST=true`.
 O cron necessita de `RENDER_API_KEY`; a senha `CRON_DATABASE_PASSWORD` fica no
 serviço base e é herdada pelo job, nunca colocada no comando ou nos logs.
 
-Cada sessão visita até nove cidades do seu grupo de UFs, em ordem alfabética por
-UF, com limite total de 15 minutos e de dois minutos por cidade. O checkpoint no
-banco dedicado permite continuar pelas cidades pendentes na próxima sessão.
+Cada sessão visita até nove cidades do seu grupo de UFs, priorizando as cidades com
+menos leads já salvos em cada UF, com limite total de 15 minutos e de três minutos
+por cidade. Resultados parciais são salvos, mas não marcam a cidade como concluída:
+o checkpoint permite tentar novamente após o intervalo de recuperação.
 Uma trava de sessão impede coletores simultâneos; `pharmaleads_ops.control.enabled`
 permite interromper a coleta. Não executar o Gosom no Shell do web service de 512 MB.
 
@@ -81,8 +82,16 @@ Sem `RENDER_API_KEY`, o painel usa o modo anterior, que executa a coleta dentro 
 Web Service. Com a chave, a instância de 2 GB é cobrada pelo tempo do job, além do
 plano do serviço base. O painel acompanha o status pela API do Render e as etapas,
 rodadas e contagens pelos logs do job. **Parar coleta** solicita o cancelamento.
-Uma cobertura nacional encadeia as rodadas dentro do mesmo job e interrompe a fila
-em caso de falha. Os resultados já enviados ficam no Supabase.
+As coberturas nacional e estadual consultam a quantidade de leads por `local_busca`
+uma vez no início do job. Cidades sem cobertura ou com poucos leads vêm primeiro;
+a fila fica fixa durante a sessão para não repetir ou perder cidades ao avançar.
+Se a consulta à cobertura falhar, o job registra isso e usa a ordem do catálogo.
+O prazo do Gosom considera quantidade de consultas e profundidade: em uma rodada
+com oito consultas e profundidade 3, é de 20 minutos. `GOSOM_TIMEOUT` pode aumentar
+esse prazo (300–3600 segundos), mas não reduzi-lo abaixo do calculado. Após timeout,
+o supervisor repete a mesma rodada uma vez, dobrando o prazo até o teto de uma hora
+por tentativa. Se persistir, interrompe a fila nessa rodada, sem contabilizá-la como
+concluída ou pular para a próxima. Os resultados parciais enviados ficam no Supabase.
 
 O painel também oferece **Enriquecer sites de leads novos**. Quando ativada, após a
 busca no Maps o contêiner usa o Playwright para visitar somente a
@@ -136,8 +145,8 @@ Telefone compartilhado por filiais, contadores ou antigos ocupantes não comprov
 que o e-mail pertence ao estabelecimento. Confirme nome e endereço antes de usar.
 
 Em **Filtros da coleta**, marque **Cobertura nacional** e use **Iniciar coleta** para
-percorrer as 27 capitais, intercalando as regiões,
-e depois uma cidade do interior nos estados grandes — São Paulo entra com duas. Cada
+percorrer o catálogo de capitais e cidades do interior, priorizando as menos
+exploradas na base. Cada
 rodada continua limitada a oito consultas para preservar estabilidade. O supervisor do
 Render inicia a próxima rodada automaticamente; **Parar coleta** encerra a rodada em
 andamento e impede as seguintes. O e-mail é opcional para gravar um lead.
