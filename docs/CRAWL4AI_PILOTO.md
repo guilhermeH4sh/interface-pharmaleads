@@ -14,6 +14,8 @@ Ambos começam pelo estágio HTTP já existente. O legado mantém sua regra de f
 
 E-mails são filtrados por formato e placeholders; links de WhatsApp são comparados pelo número, para não contar `wa.me` e `api.whatsapp.com` como contatos diferentes. Nenhuma dessas regras confirma entrega de e-mail, titularidade do contato ou conta WhatsApp ativa.
 
+Na avaliação do piloto foi identificada uma lacuna: a imagem antiga não incluía a lista de TLDs que existia apenas em `dados/` na máquina local. O projeto passou a embutir a lista oficial da [IANA](https://data.iana.org/TLD/tlds-alpha-by-domain.txt), versão 2026121400, em `pharmaleads/assets/email-tlds-iana.txt`. A revisão dos resultados deve aplicar a mesma validação aos dois mecanismos, preservando os resultados brutos para auditoria. Um exemplo rejeitado é um telefone seguido de `@clinica.homepet`, que não é e-mail com TLD válido.
+
 ## Proteções e checkpoint
 
 - Navegadores executados em subprocessos sem credenciais do Supabase/Render/provedores.

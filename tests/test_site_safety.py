@@ -8,10 +8,14 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from pharmaleads.banco import Banco
-from pharmaleads.enriquecedor import ContatoSite, _redes, enriquecer_sites, whatsapp_do_site
+from pharmaleads.enriquecedor import ContatoSite, _redes, emails_publicos, enriquecer_sites, whatsapp_do_site
 
 
 class TestSiteSafety(unittest.TestCase):
+    def test_packaged_iana_list_rejects_social_handle_false_email(self):
+        self.assertEqual(emails_publicos('99663-4747@clinica.homepet'), [])
+        self.assertEqual(emails_publicos('contato@farmaciareal.com.br'), ['contato@farmaciareal.com.br'])
+
     def test_social_links_reject_active_schemes_credentials_and_malformed_ports(self):
         self.assertEqual(_redes([
             'javascript://instagram.com/%0Aalert(1)',

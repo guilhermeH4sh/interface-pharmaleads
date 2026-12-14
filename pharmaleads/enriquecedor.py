@@ -46,7 +46,9 @@ def _tlds_publicos(arquivo: Path) -> set[str] | None:
 
 def emails_publicos(texto: str | None) -> list[str]:
     """Descarta placeholders e domínios inválidos; preserva a grafia dos endereços."""
-    tlds = _tlds_publicos(pasta_dados() / 'email-tlds-iana.txt')
+    tlds = _tlds_publicos(Path(__file__).parent / 'assets' / 'email-tlds-iana.txt')
+    if tlds is None:
+        tlds = _tlds_publicos(pasta_dados() / 'email-tlds-iana.txt')
     validos = []
     for email in EMAIL.findall(texto or ''):
         caixa, dominio = email.casefold().rsplit('@', 1)
