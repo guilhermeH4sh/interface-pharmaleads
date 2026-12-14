@@ -45,7 +45,11 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: coletor.solicitar_parada())
     signal.signal(signal.SIGINT, lambda *_: coletor.solicitar_parada())
     try:
-        return 0 if coletor.executar_job(entrada) == 'success' else 1
+        if coletor.executar_job(entrada) != 'success':
+            return 1
+        from .complementar_sites import run_configured_complement
+        run_configured_complement()
+        return 0
     except (ErroPharmaLeads, ValueError) as exc:
         print(f'Configuração do job inválida: {exc}', file=sys.stderr)
         return 2

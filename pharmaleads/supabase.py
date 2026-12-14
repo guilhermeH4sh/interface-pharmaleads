@@ -102,8 +102,11 @@ class Supabase:
             raise ErroPharmaLeads('Não foi possível autenticar no Supabase. Confira a conexão e a configuração local.') from None
 
     def _requisicao(self, metodo='GET', parametros=None, dados=None, *, prefer=None, recurso=None):
-        if recurso not in (None, 'pharmaleads_site_pilots', 'pharmaleads_site_pilot_items'):
+        if recurso not in (None, 'pharmaleads_site_pilots', 'pharmaleads_site_pilot_items',
+                            'rpc/pharmaleads_merge_site_contacts'):
             raise ErroPharmaLeads('Recurso fora do PharmaLeads recusado.')
+        if recurso == 'rpc/pharmaleads_merge_site_contacts' and metodo != 'POST':
+            raise ErroPharmaLeads('Operação de mesclagem inválida.')
         endpoint = self.endpoint if recurso is None else self.endpoint.rsplit('/', 1)[0] + '/' + recurso
         url = endpoint + ('?' + urlencode(parametros) if parametros else '')
         headers = {'apikey': self.segredo, 'Accept': 'application/json', 'Accept-Profile': 'public'}
@@ -223,6 +226,8 @@ class Supabase:
             anterior = existentes.get(registro['chave']) or {}
             if anterior.get('primeira_coleta'):
                 registro['primeira_coleta'] = anterior['primeira_coleta']
+            if 'whatsapp_link' in registro and anterior.get('whatsapp_link'):
+                registro['whatsapp_link'] = anterior['whatsapp_link']
             if 'celular' in registro and not registro.get('telefone') and anterior.get('telefone'):
                 registro['celular'] = anterior.get('celular') or 0
             for campo in opcionais:
@@ -238,6 +243,10 @@ class Supabase:
             brutos = registro.get('dados_brutos') or {}
             antigos = anterior.get('dados_brutos') or {}
             if isinstance(brutos, dict) and isinstance(antigos, dict):
+                if antigos.get('enriquecimento_site') or brutos.get('enriquecimento_site'):
+                    from .site_contacts import merge_evidence
+                    brutos['enriquecimento_site'] = merge_evidence(
+                        antigos.get('enriquecimento_site'), brutos.get('enriquecimento_site'))
                 if brutos.get('cnpj') and antigos.get('cnpj') and brutos['cnpj'] != antigos['cnpj']:
                     brutos['cnpj_conflito'] = brutos['cnpj']
                     brutos['cnpj'] = antigos['cnpj']

@@ -22,7 +22,8 @@ def dispatch(client, *, test=False):
     })
     job_id = job['id']
     print(f'Job isolado iniciado: {job_id}', flush=True)
-    deadline = time.monotonic() + (420 if test else 1080)
+    # Reserva independente para o complemento sem roubar tempo das cidades.
+    deadline = time.monotonic() + (660 if test else 1320)
     falhas_consulta = 0
     while time.monotonic() < deadline:
         try:

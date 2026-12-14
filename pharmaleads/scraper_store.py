@@ -108,7 +108,6 @@ class ScraperStore:
                 raise ErroPharmaLeads('O cron aceita somente registros extraídos pelo Gosom.')
             r['dados_brutos'] = raw
         columns = ','.join(COLUNAS_LUGARES)
-        payload = json.dumps(records, ensure_ascii=False, allow_nan=False)
         select = f'SELECT {columns} FROM jsonb_populate_recordset(NULL::public.pharmaleads, %s::jsonb) AS input'
         # Preserva CRM, verificações e e-mails existentes. Esta coleta não busca e-mails.
         preserved = {'chave', 'primeira_coleta', 'emails', 'celular', 'score_contato', 'whatsapp_link'}
@@ -123,6 +122,17 @@ class ScraperStore:
             else:
                 updates.append(f'{c}=coalesce(nullif(excluded.{c},\'\'),pharmaleads.{c})')
         with self.conn.transaction():
+            # Mescla sob a mesma trava de linha usada pela promoção de contatos.
+            previous = {r[0]: r[1] for r in self.conn.execute(
+                'SELECT chave,dados_brutos FROM public.pharmaleads WHERE chave = ANY(%s) FOR UPDATE',
+                ([r['chave'] for r in records],))}
+            from .site_contacts import merge_evidence
+            for record in records:
+                old = previous.get(record['chave']) or {}
+                raw = record['dados_brutos']
+                if old.get('enriquecimento_site') or raw.get('enriquecimento_site'):
+                    raw['enriquecimento_site'] = merge_evidence(old.get('enriquecimento_site'), raw.get('enriquecimento_site'))
+            payload = json.dumps(records, ensure_ascii=False, allow_nan=False)
             inserted_keys = [r[0] for r in self.conn.execute(
                 f'INSERT INTO public.pharmaleads ({columns}) {select} WHERE true '
                 'ON CONFLICT (chave) DO NOTHING RETURNING chave', (payload,))]

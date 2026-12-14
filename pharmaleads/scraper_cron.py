@@ -139,8 +139,10 @@ def run(store, *, city=None, group=None) -> dict:
         stopped = True
 
     def check():
-        if stopped or time.monotonic() >= deadline:
-            raise StopRun('signal_or_total_timeout')
+        if stopped:
+            raise StopRun('signal')
+        if time.monotonic() >= deadline:
+            raise StopRun('total_timeout')
         if os.environ.get('CRON_ENABLED', 'false').lower() != 'true' or not store.enabled():
             raise StopRun('kill_switch')
 
@@ -240,6 +242,9 @@ def main() -> int:
     try:
         store = ScraperStore(os.environ.get('CRON_DATABASE_PASSWORD', ''))
         result = run(store, city=args.city)
+        if result['processed'] and result.get('stopped') not in ('signal', 'kill_switch'):
+            from .complementar_sites import run_configured_complement
+            run_configured_complement(enabled=store.enabled)
         if result['processed'] and not result.get('stopped'):
             from .whatsapp_check import run_configured_check
             whatsapp_result = run_configured_check()
