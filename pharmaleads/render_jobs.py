@@ -162,6 +162,8 @@ class RenderJobs:
             'round': rodada, 'total_rounds': total_execucao,
             'can_stop': acompanhavel,
         }
+        if modo == 'piloto_sites':
+            run.update(pilot_id=entrada['pilot_id'], sites_total=total)
         # O estado terminal do Render confirma que o job terminou, mas não que
         # todas as rodadas planejadas foram executadas. A contagem real vem dos
         # eventos de progresso; não preencher 100% por inferência.

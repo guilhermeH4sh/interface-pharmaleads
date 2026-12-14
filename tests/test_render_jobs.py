@@ -7,7 +7,7 @@ from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from pharmaleads.render_jobs import COMANDO_JOB, MARCADOR_JOB, ErroRender, RenderJobs
+from pharmaleads.render_jobs import COMANDO_JOB, MARCADOR_JOB, ErroRender, RenderJobs, codificar_entrada
 from pharmaleads.render_one_off import registrar_progresso
 from pharmaleads.render_service import Handler, validar_entrada
 
@@ -44,6 +44,13 @@ class TestRenderJobs(unittest.TestCase):
         with patch.object(self.cliente, '_api', side_effect=api):
             run = self.cliente.iniciar(self.entrada)
         self.assertEqual((run['status'], run['round'], run['total_rounds']), ('queued', 3, 3))
+
+    def test_pilot_identifier_is_available_while_job_is_queued(self):
+        pilot_id = 'f5182212-bda1-427e-8359-32e4f19536e4'
+        entry = validar_entrada({'modo': 'piloto_sites', 'pilot_id': pilot_id, 'limite': 200})
+        run = self.cliente.resumir({**self.job, 'startCommand': COMANDO_JOB + codificar_entrada(entry)})
+        self.assertEqual(run['pilot_id'], pilot_id)
+        self.assertEqual((run['sites_total'], run['total_rounds']), (200, 200))
 
     def test_status_duravel_com_progresso_e_sem_logs(self):
         with patch.object(self.cliente, '_api', side_effect=lambda *args, dados, **kwargs: {**self.job, **dados}) as api:
